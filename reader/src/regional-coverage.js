@@ -1,3 +1,5 @@
+import { REGION_NAMES } from './area-name.js'
+
 const arabicNumber = new Intl.NumberFormat('ar-SA-u-nu-arab')
 const arabicPlural = new Intl.PluralRules('ar')
 
@@ -32,7 +34,8 @@ export function regionCoverageValue(region, count, total, documented) {
     detail = label + '، ' + numerator + ' من ' + denominator + ' ' + noun
     description = label + '، عدد المحافظات التي وُثّق فيها النبات ' + numerator + ' من أصل ' + denominator + ' ضمن حدود الخريطة'
   }
-  return {band, count, total, detail, label: region.name + '، ' + description}
+  const name = REGION_NAMES[region.id] || region.name
+  return {band, count, total, detail, label: name + '، ' + description}
 }
 
 export function regionalCoverage(regions, governorates, namedCoverage) {

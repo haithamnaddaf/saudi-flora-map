@@ -2,6 +2,7 @@ import tokens from '../../.design-system/uds-tokens.css?inline'
 import mapStyles from './map.css?inline'
 import widgetStyles from './widget.css?inline'
 import { distributionScale } from './regional-coverage.js'
+import { presentAreaName } from './area-name.js'
 import arabicRegular from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2?url'
 import arabicSemibold from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-600-normal.woff2?url'
 
@@ -57,7 +58,7 @@ export function withPalmCounts(coverage, regions, census) {
     const value = coverage.get(region.id)
     const count = census.counts[region.id]
     const statistic = Number.isSafeInteger(count) && count >= 0 ? number(count) + ' نخلة' : 'لا تتوفر بيانات عن عدد النخيل'
-    return [region.id, { ...value, statistic: region.name + ' · ' + statistic, label: value.label + '، إحصاء ' + year + '، ' + statistic }]
+    return [region.id, { ...value, statistic: presentAreaName(region) + ' · ' + statistic, label: value.label + '، إحصاء ' + year + '، ' + statistic }]
   }))
 }
 

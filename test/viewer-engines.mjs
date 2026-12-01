@@ -43,6 +43,7 @@ after(async () => {
 
 const isViewerResource = path => path.startsWith('/plant-view/') || /\/assets\/plant-viewer-[\w-]+\.(?:js|css)$/.test(path)
 const spinPath = (slug, n, format = 'webp') => '/plant-view/spins/' + slug + '/' + n + '.' + format
+const versionedAsset = path => origin + path + '?v=photo-1'
 const modelPath = slug => '/plant-view/models/' + slug + '.glb'
 
 async function withMap(profile, uuid, run, { block, setup } = {}) {
@@ -149,21 +150,33 @@ for (const profile of profiles) {
     for (const [slug, uuid] of plants) await t.test(slug, async inner => {
       await withMap(profile, uuid, async ({ page, widget, activate, requests }) => {
         const { trigger, dialog, frame, image, model, action } = await controlsFor(widget, activate)
+        const labels = await widget.locator('text[data-region-label]').evaluateAll(nodes => nodes.map(node => {
+          const matrix = node.getScreenCTM()
+          return { text: node.textContent, size: getComputedStyle(node).fontSize,
+            horizontal: Math.abs(matrix.b) < 1e-5 && Math.abs(matrix.c) < 1e-5 }
+        }))
+        assert.equal(labels.length, 13)
+        assert.equal(new Set(labels.map(label => label.size)).size, 1)
+        assert.ok(labels.every(label => label.horizontal && /^(منطقة |المنطقة الشرقية$)/.test(label.text)))
+        assert.ok(labels.some(label => label.text === 'منطقة الحدود الشمالية'))
         const first = spinPath(slug, '00')
-        await expect(image).toHaveAttribute('src', origin + first)
-        await expect(image).toHaveJSProperty('naturalWidth', 512)
-        await expect(image).toHaveJSProperty('naturalHeight', 512)
+        await expect(image).toHaveAttribute('src', versionedAsset(first))
+        await expect(image).toHaveJSProperty('naturalWidth', 600)
+        await expect(image).toHaveJSProperty('naturalHeight', slug === 'acacia' ? 450 : 400)
+        await expect(dialog.locator('.pv-type')).toHaveText('صورة المعجم الأصلية')
+        if (slug === 'mangrove') await expect(dialog.locator('figcaption')).toContainText('مولّدة بالذكاء الاصطناعي')
         const preload = requests.filter(r => r.path.startsWith('/plant-view/')).map(r => r.path)
         assert.deepEqual(preload, [first], 'Opening the viewer should fetch a single plant image')
         const firstBytes = await exactAsset(requests, first)
-        assert.ok(firstBytes <= 50_000, 'First frame exceeded the generator’s 50 kB target')
+        assert.ok(firstBytes <= 82_000, 'First photograph exceeded the 82 kB mobile budget')
         await layout(dialog, profile.viewport.width)
         const selected = slug === 'palm' || slug === 'adenium'
         const stem = join(evidence, profile.name + '-' + slug)
         if (selected) await dialog.screenshot({ path: stem + '-first.png', scale: 'css' })
 
         await activate(action('right'))
-        await expect(image).toHaveAttribute('src', origin + spinPath(slug, '01'))
+        await expect(image).toHaveAttribute('src', versionedAsset(spinPath(slug, '01')))
+        await expect(dialog.locator('.pv-type')).toHaveText('زاوية معاد بناؤها من صورة المعجم')
         const permitted = ['00', '01', '02'].map(n => spinPath(slug, n))
         assert.ok(requests.filter(r => r.path.startsWith('/plant-view/')).every(r => permitted.includes(r.path)),
           'A spin step fetched another plant, a distant frame, or the 3D viewer')
@@ -172,7 +185,7 @@ for (const profile of profiles) {
         if (slug === 'palm' && !profile.hasTouch) {
           await stage.focus()
           await page.keyboard.press('ArrowLeft')
-          await expect(image).toHaveAttribute('src', origin + first)
+          await expect(image).toHaveAttribute('src', versionedAsset(first))
           await stage.scrollIntoViewIfNeeded()
           const box = await stage.boundingBox()
           const x = box.x + box.width / 2, y = box.y + box.height / 2
@@ -180,7 +193,7 @@ for (const profile of profiles) {
           await page.mouse.down()
           await page.mouse.move(x - 58, y, { steps: 6 })
           await page.mouse.up()
-          await expect(image).not.toHaveAttribute('src', origin + first)
+          await expect(image).not.toHaveAttribute('src', versionedAsset(first))
         }
         await activate(model)
         await expect(dialog.locator('.pv-stage')).not.toHaveAttribute('aria-busy', 'true')
@@ -210,6 +223,29 @@ for (const profile of profiles) {
         }
         assert.deepEqual(requests.filter(r => r.path.endsWith('.glb')).map(r => r.path), [modelPath(slug)])
         const modelBytes = await exactAsset(requests, modelPath(slug))
+        const mount = dialog.locator('.pv-expand')
+        await expect(dialog.locator('.pv-type')).toHaveText('رسم نباتي تقريبي')
+        const originalCanvas = await frame.locator('canvas').first().elementHandle()
+        await activate(mount)
+        await expect(mount).toHaveAttribute('aria-expanded', 'true')
+        await painted(page)
+        const expanded = await dialog.evaluate(el => {
+          const panel = el.getBoundingClientRect(), stage = el.querySelector('.pv-stage').getBoundingClientRect()
+          const commands = el.querySelector('.pv-controls').getBoundingClientRect()
+          return { fills: Math.abs(panel.width - innerWidth) < 2 && Math.abs(panel.height - innerHeight) < 2,
+            stageWide: stage.width >= innerWidth * .85, height: stage.height,
+            controlsInView: commands.bottom <= innerHeight + 1 && commands.top >= 0,
+            pageFits: el.scrollWidth <= el.clientWidth + 1 }
+        })
+        assert.ok(expanded.fills && expanded.stageWide && expanded.controlsInView && expanded.pageFits,
+          'Expanded layout: ' + JSON.stringify(expanded))
+        assert.ok(expanded.height >= profile.viewport.height * .36, 'The model stage failed to grow')
+        assert.ok(await originalCanvas.evaluate(node => node.isConnected), 'Expanding should retain the model')
+        if (selected) await dialog.screenshot({path:stem + '-expanded.png', scale:'css'})
+        await page.keyboard.press('Escape')
+        await expect(mount).toHaveAttribute('aria-expanded', 'false')
+        await expect(dialog).toBeVisible()
+        assert.equal(requests.filter(r => r.path === modelPath(slug)).length, 1, 'Resizing reloaded the GLB')
         await page.keyboard.press('Escape')
         await expect(dialog).toHaveCount(0)
         await expect(trigger).toBeFocused()
@@ -231,14 +267,14 @@ test('A browser denied WebP shows the same angle as a 384px JPEG and keeps spinn
   const first = spinPath(slug, '00'), jpeg = n => spinPath(slug, n, 'jpg')
   await withMap(profiles[0], uuid, async ({ widget, activate, requests }) => {
     const { dialog, image, action } = await controlsFor(widget, activate)
-    await expect(image).toHaveAttribute('src', origin + jpeg('00'))
+    await expect(image).toHaveAttribute('src', versionedAsset(jpeg('00')))
     await expect(image).toHaveJSProperty('naturalWidth', 384)
-    await expect(image).toHaveJSProperty('naturalHeight', 384)
+    await expect(image).toHaveJSProperty('naturalHeight', 256)
     assert.deepEqual(requests.filter(r => r.path.startsWith('/plant-view/')).map(r => r.path), [first, jpeg('00')])
     await exactAsset(requests, jpeg('00'))
     for (const [direction, n] of [['right', '01'], ['right', '02'], ['left', '01']]) {
       await activate(action(direction))
-      await expect(image).toHaveAttribute('src', origin + jpeg(n))
+      await expect(image).toHaveAttribute('src', versionedAsset(jpeg(n)))
       await expect(image).toHaveJSProperty('naturalWidth', 384)
     }
     await expect(dialog.locator('.pv-retry')).toBeHidden()
@@ -260,8 +296,8 @@ test('After both image formats fail, Retry restores the angle in the same open v
     const originalDialog = await dialog.elementHandle()
     blockImages = false
     await activate(retry)
-    await expect(image).toHaveAttribute('src', origin + first)
-    await expect(image).toHaveJSProperty('naturalWidth', 512)
+    await expect(image).toHaveAttribute('src', versionedAsset(first))
+    await expect(image).toHaveJSProperty('naturalWidth', 600)
     await expect(retry).toBeHidden()
     assert.deepEqual(attempts(), [first, backup, first])
     assert.ok(await originalDialog.evaluate(el => el.isConnected && el.hasAttribute('open')))
@@ -274,7 +310,7 @@ test('A model 503 returns to the turntable and the same viewer can retry the mod
   let blockModel = true
   await withMap(profiles[0], uuid, async ({ widget, activate, requests }) => {
     const { trigger, dialog, image, frame, model } = await controlsFor(widget, activate)
-    await expect(image).toHaveJSProperty('naturalWidth', 512)
+    await expect(image).toHaveJSProperty('naturalWidth', 600)
     await activate(model)
     await expect(dialog.locator('.pv-status')).toContainText('تعذّر تشغيل المجسّم')
     await expect(dialog.locator('[data-mode="spin"]')).toHaveAttribute('aria-pressed', 'true')
@@ -295,11 +331,11 @@ for (const policy of ['connection-missing', 'saveData-undeclared', 'saveData-ena
       const { image, action } = await controlsFor(widget, activate)
       const requested = () => requests.filter(r => r.path.startsWith('/plant-view/spins/')).map(r => r.path)
       const expected = [spinPath(slug, '00')]
-      await expect(image).toHaveAttribute('src', origin + expected[0])
+      await expect(image).toHaveAttribute('src', versionedAsset(expected[0]))
       for (const n of ['01', '02']) {
         await activate(action('right'))
         expected.push(spinPath(slug, n))
-        await expect(image).toHaveAttribute('src', origin + spinPath(slug, n))
+        await expect(image).toHaveAttribute('src', versionedAsset(spinPath(slug, n)))
         await painted(page)
         assert.deepEqual(requested(), expected)
       }
@@ -319,7 +355,7 @@ if (engine === 'chromium') {
       const portal = page.locator('[data-flora-modal-portal]')
       const dialog = portal.locator('dialog.plant-view-dialog[open]')
       await expect(dialog).toBeVisible()
-      await expect(dialog.locator('.pv-frame img')).toHaveJSProperty('naturalWidth', 512)
+      await expect(dialog.locator('.pv-frame img')).toHaveJSProperty('naturalWidth', 600)
       const close = dialog.locator('.pv-close')
       await expect(close).toBeFocused()
       await page.keyboard.press('Shift+Tab')

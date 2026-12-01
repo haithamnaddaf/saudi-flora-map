@@ -40,7 +40,7 @@ jobs:
         run: npx --no-install playwright install --with-deps ${{ matrix.browser }}
       - name: Exercise the locally served public reader
         run: node test/viewer-engines.mjs ${{ matrix.browser }}
-      - name: Retain first-view and zoom screenshots for palm and adenium
+      - name: Retain original, zoomed and expanded views for palm and adenium
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
@@ -48,5 +48,6 @@ jobs:
           path: |
             ${{ runner.temp }}/flora-viewer-evidence/${{ matrix.browser }}/*-first.png
             ${{ runner.temp }}/flora-viewer-evidence/${{ matrix.browser }}/*-zoom.png
+            ${{ runner.temp }}/flora-viewer-evidence/${{ matrix.browser }}/*-expanded.png
           if-no-files-found: warn
           retention-days: 3

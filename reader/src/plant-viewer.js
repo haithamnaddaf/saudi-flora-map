@@ -24,7 +24,15 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
   dialog.innerHTML = `
     <div class="pv-head">
       <div><h2 class="pv-title"></h2><p class="pv-latin" lang="la" dir="ltr"></p></div>
-      <button type="button" class="pv-close" aria-label="إغلاق عرض النبات" autofocus>إغلاق</button>
+      <div class="pv-head-actions">
+        <button type="button" class="pv-expand" data-model-only aria-expanded="false" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path class="pv-expand-icon" d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/>
+            <path class="pv-restore-icon" d="M3 8h5V3M16 3v5h5M21 16h-5v5M8 21v-5H3"/>
+          </svg><span>ملء الصفحة</span>
+        </button>
+        <button type="button" class="pv-close" aria-label="إغلاق عرض النبات" autofocus>إغلاق</button>
+      </div>
     </div>
     <div class="pv-tabs" role="group" aria-label="طريقة استعراض النبات" data-uds-component="content-switcher">
       <button type="button" data-mode="spin" aria-pressed="true">صور ٣٦٠°</button>
@@ -35,7 +43,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
         <div class="pv-frame"></div>
         <span class="pv-angle" dir="ltr" aria-hidden="true"></span>
       </div>
-      <figcaption><span class="pv-type">رسم نباتي توضيحي</span><span class="pv-feature"></span></figcaption>
+      <figcaption><span class="pv-type"></span><span class="pv-feature" hidden></span></figcaption>
     </figure>
     <p class="pv-tip"></p>
     <div class="pv-controls" role="group" aria-label="التحكم في العرض">
@@ -45,7 +53,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
       <button type="button" data-action="down" data-model-only title="إمالة لأسفل" aria-label="إمالة لأسفل" hidden>↓</button>
       <button type="button" data-action="plus" data-model-only title="تكبير المجسّم" aria-label="تكبير المجسّم" hidden>+</button>
       <button type="button" data-action="minus" data-model-only title="تصغير المجسّم" aria-label="تصغير المجسّم" hidden>−</button>
-      <button type="button" data-action="reset" class="pv-reset">إعادة العرض</button>
+      <button type="button" data-action="reset" class="pv-reset" aria-label="إعادة العرض" title="إعادة العرض"><span class="pv-reset-symbol" aria-hidden="true">↺</span><span class="pv-reset-label">إعادة العرض</span></button>
     </div>
     <p class="pv-status" role="status" aria-live="polite"></p>
     <button type="button" class="pv-retry" hidden>إعادة تحميل الصورة</button>`
@@ -55,11 +63,13 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
   const get = selector => dialog.querySelector(selector)
   const stage = get('.pv-stage'), frame = get('.pv-frame'), angle = get('.pv-angle')
   const tip = get('.pv-tip'), status = get('.pv-status'), retry = get('.pv-retry')
-  const closeButton = get('.pv-close')
+  const closeButton = get('.pv-close'), expandButton = get('.pv-expand')
+  const type = get('.pv-type'), feature = get('.pv-feature'), tabs = get('.pv-tabs')
   get('.pv-title').id = prefix + '-title'
   get('.pv-title').textContent = plant.name
   get('.pv-latin').textContent = plant.scientificName
-  get('.pv-feature').textContent = plant.feature
+  stage.id = prefix + '-stage'
+  expandButton.setAttribute('aria-controls', stage.id)
   tip.id = prefix + '-tip'
   stage.setAttribute('aria-describedby', tip.id)
   const root = trigger.getRootNode()
@@ -67,8 +77,20 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
   container.append(dialog)
   let mode = 'spin', index = 0, generation = 0, closed = false, visibleImage = null
   let abortModel = null, orbit = null, canvas = null, drag, lastTap = null
-  let releaseLegacy = null, preferredFormat = 'webp'
+  let releaseLegacy = null, preferredFormat = 'webp', expanded = false, pageLock = null
   const images = new Map()
+
+  function mediaUrl(path) {
+    const url = new URL(path, baseUrl)
+    url.searchParams.set('v', 'photo-1')
+    return url
+  }
+
+  function caption(label, detail = '') {
+    type.textContent = label
+    feature.textContent = detail
+    feature.hidden = !detail
+  }
 
   function resetImages() {
     for (const n of images.keys()) forgetImage(n)
@@ -90,7 +112,8 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
   function requestFrame(n, isCurrent, format = preferredFormat, tryOtherFormat = true) {
     if (images.has(n)) return images.get(n).image
     const image = new Image()
-    image.alt = plant.name + '، رسم توضيحي من زاوية ' + arabicNumber.format(n * degreesPerFrame) + ' درجة'
+    image.alt = n === 0 ? 'صورة ' + plant.name + ' الأصلية من المعجم' + (plant.sourceNote ? '. ' + plant.sourceNote : '')
+      : plant.name + '، زاوية ' + arabicNumber.format(n * degreesPerFrame) + ' درجة معاد بناؤها من صورة المعجم'
     image.decoding = 'async'
     image.draggable = false
     const entry = {image, timer:null}
@@ -119,7 +142,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
     image.onerror = failed
     entry.timer = setTimeout(failed, imageTimeoutMs)
     image.fetchPriority = isCurrent ? 'high' : 'low'
-    image.src = new URL('spins/' + plant.slug + '/' + String(n).padStart(2, '0') + '.' + format, baseUrl).href
+    image.src = mediaUrl('spins/' + plant.slug + '/' + String(n).padStart(2, '0') + '.' + format).href
     return image
   }
 
@@ -134,6 +157,8 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
       frame.appendChild(image)
       visibleImage = image
     }
+    if (n === 0) caption('صورة المعجم الأصلية', plant.sourceNote)
+    else caption('زاوية معاد بناؤها من صورة المعجم')
     retry.hidden = true
     stage.removeAttribute('aria-busy')
     if (status.textContent.startsWith('جارٍ') || status.textContent.startsWith('تعذّر تحميل هذه')) status.textContent = ''
@@ -171,6 +196,26 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
     canvas = null
   }
 
+  function setExpanded(value) {
+    if (expanded === value) return
+    expanded = value
+    dialog.toggleAttribute('data-expanded', value)
+    expandButton.setAttribute('aria-expanded', String(value))
+    expandButton.querySelector('span').textContent = value ? 'تصغير الإطار' : 'ملء الصفحة'
+    tabs.hidden = value
+    // Each dialog owns its scroll lock; removing it restores the host page's own styles.
+    if (value) {
+      pageLock = doc.createElement('style')
+      pageLock.textContent = ':root {overflow:hidden!important;scrollbar-gutter:auto!important}'
+      doc.head.append(pageLock)
+    } else {
+      pageLock?.remove()
+      pageLock = null
+    }
+    // Some supported browsers have no ResizeObserver. Reframe the same camera after layout.
+    orbit?.rotate(0, 0)
+  }
+
   function controls() {
     const model = mode === 'model'
     dialog.dataset.mode = mode
@@ -185,10 +230,14 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
 
   function showSpin(message = '') {
     generation++
+    const hiddenFocus = dialog.getRootNode().activeElement?.closest('[data-model-only]')
     releaseModel()
+    if (expanded) setExpanded(false)
     mode = 'spin'
     drag = lastTap = null
     controls()
+    if (!visibleImage) caption('')
+    if (hiddenFocus) get('[data-mode="spin"]').focus({preventScroll:true})
     status.textContent = message
     retry.hidden = true
     spinTo(index, false)
@@ -206,8 +255,8 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
     abortModel = new AbortController()
     const signal = abortModel.signal
     try {
-      const rendererUrl = new URL('orbit.js', baseUrl).href
-      const modelUrl = new URL('models/' + plant.slug + '.glb', baseUrl)
+      const rendererUrl = mediaUrl('orbit.js').href
+      const modelUrl = mediaUrl('models/' + plant.slug + '.glb')
       const [renderer, bytes] = await Promise.all([
         import(/* @vite-ignore */ rendererUrl),
         fetch(modelUrl, {signal}).then(response => {
@@ -221,8 +270,9 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
       canvas.setAttribute('role', 'img')
       canvas.setAttribute('aria-label', 'مجسّم ' + plant.name + ' ثلاثي الأبعاد. ' + plant.feature)
       frame.append(canvas)
-      orbit = renderer.createOrbit(canvas, bytes)
+      orbit = renderer.createOrbit(canvas, bytes, plant.initialPitch)
       orbit.rotate(index * degreesPerFrame, 0)
+      caption('رسم نباتي تقريبي', plant.feature)
       canvas.addEventListener('plant-orbit-lost', () => showSpin('توقف العرض الثلاثي. يمكنك متابعة التدوير بالصور.'), { once:true })
       canvas.addEventListener('plant-orbit-error', () => showSpin('يمكنك متابعة تدوير النبات بالصور.'), { once:true })
       status.textContent = ''
@@ -269,6 +319,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
 
   get('[data-mode="spin"]').addEventListener('click', () => { if (mode !== 'spin') showSpin() })
   get('[data-mode="model"]').addEventListener('click', showModel)
+  expandButton.addEventListener('click', () => setExpanded(!expanded))
   get('.pv-controls').addEventListener('click', event => {
     const button = event.target.closest('[data-action]')
     if (button) act(button.dataset.action)
@@ -324,6 +375,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
     generation++
     releaseModel()
     resetImages()
+    pageLock?.remove()
     releaseLegacy?.()
     dialog.remove()
     if (!releaseLegacy && trigger.isConnected && !trigger.hidden) trigger.focus({preventScroll:true})
@@ -334,7 +386,16 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
     if (!releaseLegacy && dialog.open) dialog.close()
     cleanup()
   }
+  function restoreFrame() {
+    setExpanded(false)
+    expandButton.focus({preventScroll:true})
+  }
   closeButton.addEventListener('click', close)
+  dialog.addEventListener('cancel', event => {
+    if (!expanded) return
+    event.preventDefault()
+    restoreFrame()
+  })
   dialog.addEventListener('close', cleanup)
   dialog.addEventListener('click', event => {
     if (event.target !== dialog) return
@@ -343,7 +404,10 @@ export function openPlantViewer({ plant, trigger, baseUrl, onClose, openLegacyMo
   })
   try {
     if (typeof dialog.showModal === 'function') dialog.showModal()
-    else releaseLegacy = openLegacyModal(dialog, trigger, closeButton, close)
+    else releaseLegacy = openLegacyModal(dialog, trigger, closeButton, () => {
+      if (expanded) restoreFrame()
+      else close()
+    })
   } catch (error) { cleanup(); throw error }
   controls()
   spinTo(0, false)

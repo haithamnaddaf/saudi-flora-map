@@ -1,0 +1,244 @@
+{
+  "revision": "photo-1",
+  "plants": [
+    {
+      "slug": "palm",
+      "uuid": "2e616c6d-d044-4ef3-981c-99b358724605",
+      "name": "نخيل التمر",
+      "dictionaryEntry": "https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?q=%D9%86%D8%AE%D9%8A%D9%84%20%D8%A7%D9%84%D8%AA%D9%85%D8%B1",
+      "featuredImage": "https://siwar.ksaa.gov.sa/s-images/77050dc1-3eff-4b80-9366-e2b065a132f4.jpeg",
+      "featuredImageNote": null,
+      "gallery": [
+        {
+          "order": 1,
+          "url": "https://siwar.ksaa.gov.sa/s-images/77050dc1-3eff-4b80-9366-e2b065a132f4.jpeg",
+          "width": 600,
+          "height": 400,
+          "sha256": "0a4f528c616c8a289b40bfd28d553b394a1f37211664182d9fb720cb4f6c5af1"
+        },
+        {
+          "order": 2,
+          "url": "https://siwar.ksaa.gov.sa/s-images/2b792d30-9892-4657-91d2-412c6c93f4e0.jpeg",
+          "width": 359,
+          "height": 600,
+          "sha256": "d12f5715d5b624a534bc96b1bca81d2482d571a19c421f690a8a53f6b83976c8"
+        },
+        {
+          "order": 3,
+          "url": "https://siwar.ksaa.gov.sa/s-images/5e0a6e82-23ee-4bfd-80ed-35f215cd805a.jpeg",
+          "width": 358,
+          "height": 600,
+          "sha256": "378d42c6b8c448025583fb7a318f48d42edcc02f8a734d5fed0ce5ecb8e61762"
+        },
+        {
+          "order": 4,
+          "url": "https://siwar.ksaa.gov.sa/s-images/0283d709-ebfc-4f91-9ec1-b1c2c07b6bc2.jpeg",
+          "width": 600,
+          "height": 400,
+          "sha256": "ce84fc93c5444fd12589b0d18df0cadd6374a39e107b0dad82489722fa1687e1"
+        }
+      ],
+      "featuredDelivery": {
+        "webp": {
+          "width": 600,
+          "height": 400,
+          "bytes": 41006,
+          "sha256": "2db4ba2a7d5c617cfa862a82ac6a27e5bc81d440150f0f02ad4af0b31e9d65da"
+        },
+        "jpg": {
+          "width": 384,
+          "height": 256,
+          "bytes": 22121,
+          "sha256": "01d182931178f2acb3d08785c58abe291642acd6a377829f59f4f9e87431e86e"
+        }
+      }
+    },
+    {
+      "slug": "acacia",
+      "uuid": "75778c46-c2eb-433b-9880-54a755d54042",
+      "name": "الأكاسيا الشائكة",
+      "dictionaryEntry": "https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?q=%D8%A7%D9%84%D8%A3%D9%83%D8%A7%D8%B3%D9%8A%D8%A7%20%D8%A7%D9%84%D8%B4%D8%A7%D8%A6%D9%83%D8%A9",
+      "featuredImage": "https://siwar.ksaa.gov.sa/s-images/d81488d6-90a5-497e-a4ee-c823f9784fcb.jpeg",
+      "featuredImageNote": null,
+      "gallery": [
+        {
+          "order": 1,
+          "url": "https://siwar.ksaa.gov.sa/s-images/d81488d6-90a5-497e-a4ee-c823f9784fcb.jpeg",
+          "width": 1280,
+          "height": 960,
+          "sha256": "7d54a9988bc3b4013f2ea922763e9b38f324c271b7a99552d24fb5a92c7298c1"
+        },
+        {
+          "order": 2,
+          "url": "https://siwar.ksaa.gov.sa/s-images/ec090435-d40d-4c4a-a4be-1d5741bf03ef.jpeg",
+          "width": 960,
+          "height": 1280,
+          "sha256": "10d5abd9906eba514b945fb71cdea9b42481312b1a9978384c2f402c8434c63f"
+        }
+      ],
+      "featuredDelivery": {
+        "webp": {
+          "width": 600,
+          "height": 450,
+          "bytes": 79370,
+          "sha256": "3bf17c842d50cfaf7dd113638a6e0ee6ff2706b5154cfe3d451a735aecf4e1a4"
+        },
+        "jpg": {
+          "width": 384,
+          "height": 288,
+          "bytes": 38406,
+          "sha256": "bc743c62924d7da1f3374a964caffdc550668337538b01b137ea06bb34a793a7"
+        }
+      }
+    },
+    {
+      "slug": "mangrove",
+      "uuid": "bcd2ef39-7f1c-457d-8aa2-ce422c96f17d",
+      "name": "مانجروف أبيض",
+      "dictionaryEntry": "https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?q=%D9%85%D8%A7%D9%86%D8%AC%D8%B1%D9%88%D9%81%20%D8%A3%D8%A8%D9%8A%D8%B6",
+      "featuredImage": "https://siwar.ksaa.gov.sa/s-images/4f084ab5-5b3b-48cf-adaa-250b310099c5.jpeg",
+      "featuredImageNote": "صورة تقريبية مولّدة بالذكاء الاصطناعي بحسب المعجم.",
+      "gallery": [
+        {
+          "order": 1,
+          "url": "https://siwar.ksaa.gov.sa/s-images/4f084ab5-5b3b-48cf-adaa-250b310099c5.jpeg",
+          "width": 1536,
+          "height": 1024,
+          "sha256": "3b7673f1ce3e8ee90e8d533e4e39cecaed7c332c6bcbe76ec80ba7fe32a94755"
+        },
+        {
+          "order": 2,
+          "url": "https://siwar.ksaa.gov.sa/s-images/eaf4aa31-f00a-4f15-aefc-04a4477670a4.jpeg",
+          "width": 1536,
+          "height": 1024,
+          "sha256": "5b913920fad8e8f4fec4e6b9924fdc7746589bcf0a095c242ff1eb821ef39c6b"
+        },
+        {
+          "order": 3,
+          "url": "https://siwar.ksaa.gov.sa/s-images/73498346-1c35-4494-af6c-05dfd85eab2a.jpeg",
+          "width": 1536,
+          "height": 1024,
+          "sha256": "1b8684e39a6015e3db9c3cf24021045408330234d82bd04fe431cd0d6d36f27c"
+        },
+        {
+          "order": 4,
+          "url": "https://siwar.ksaa.gov.sa/s-images/edc30d5c-97d4-4875-81b2-89c137c36d22.jpeg",
+          "width": 1536,
+          "height": 1024,
+          "sha256": "ef1ea2b1d8c41cc12569327add3c05fe7292025ecf05bff0505a1acf490113f0"
+        }
+      ],
+      "featuredDelivery": {
+        "webp": {
+          "width": 600,
+          "height": 400,
+          "bytes": 72230,
+          "sha256": "ec833457d7fd4ac346c7ab1ae45bf43477a085e588ef3ff99a147d173f2c267a"
+        },
+        "jpg": {
+          "width": 384,
+          "height": 256,
+          "bytes": 36398,
+          "sha256": "5e9c5b0e75e6cc27f85be081976c11df5475e9f8b6e0db766bbae297e9ee7c2e"
+        }
+      }
+    },
+    {
+      "slug": "adenium",
+      "uuid": "c3437b95-de08-4c35-bdcd-2429b81d3746",
+      "name": "العدنة",
+      "dictionaryEntry": "https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?q=%D8%A7%D9%84%D8%B9%D8%AF%D9%86%D8%A9",
+      "featuredImage": "https://siwar.ksaa.gov.sa/s-images/791de0ee-902c-479e-830a-e7ca51cafb5b.jpeg",
+      "featuredImageNote": null,
+      "gallery": [
+        {
+          "order": 1,
+          "url": "https://siwar.ksaa.gov.sa/s-images/791de0ee-902c-479e-830a-e7ca51cafb5b.jpeg",
+          "width": 1600,
+          "height": 1068,
+          "sha256": "de80dbd226c233f4d9fa64265a9d3cc3562a339b20fcdc37461024dc98e8e458"
+        },
+        {
+          "order": 2,
+          "url": "https://siwar.ksaa.gov.sa/s-images/3163b4f6-58e0-4460-9f7c-165e2c604253.jpeg",
+          "width": 1600,
+          "height": 1068,
+          "sha256": "c84800f7d7d280e54fa6c1e7cf84253ef3810f37ff1e04a006cd4b59b1a4c73e"
+        },
+        {
+          "order": 3,
+          "url": "https://siwar.ksaa.gov.sa/s-images/0db1a652-1a13-4835-a718-9cb6c14528c6.jpeg",
+          "width": 220,
+          "height": 165,
+          "sha256": "cae627f569831a27f7780b4f2d833a95e9e32504587ee53beb20cd7e681fae4b"
+        },
+        {
+          "order": 4,
+          "url": "https://siwar.ksaa.gov.sa/s-images/2710e007-5311-440e-be41-b33769d82af3.jpeg",
+          "width": 220,
+          "height": 165,
+          "sha256": "795d80a696c3deafa53886796cad95675fa49fed8149ba89c058c9b79ba4ac96"
+        }
+      ],
+      "featuredDelivery": {
+        "webp": {
+          "width": 600,
+          "height": 400,
+          "bytes": 80466,
+          "sha256": "36d05214c522b031b6fd85f188f56f7f85e50c5ca4669a769ff3d75a4508f019"
+        },
+        "jpg": {
+          "width": 384,
+          "height": 256,
+          "bytes": 42884,
+          "sha256": "d5bce8480c0406d2dd3d409790d68e000635a56e2271eab84aee7078904af13c"
+        }
+      }
+    },
+    {
+      "slug": "lavender",
+      "uuid": "0eb38a71-2f5a-494d-890b-2a38b2d95014",
+      "name": "الضرم",
+      "dictionaryEntry": "https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?q=%D8%A7%D9%84%D8%B6%D8%B1%D9%85",
+      "featuredImage": "https://siwar.ksaa.gov.sa/s-images/532f6d2b-db84-4bbd-a66a-1468e372a569.jpeg",
+      "featuredImageNote": null,
+      "gallery": [
+        {
+          "order": 1,
+          "url": "https://siwar.ksaa.gov.sa/s-images/532f6d2b-db84-4bbd-a66a-1468e372a569.jpeg",
+          "width": 1600,
+          "height": 1067,
+          "sha256": "d2c388c30614b4103ac8b41dcc82ef6142d8b556abdc0d9cd91430749d4c3af4"
+        },
+        {
+          "order": 2,
+          "url": "https://siwar.ksaa.gov.sa/s-images/dc2bbe85-4759-4740-9a3d-0f3d6b4f9904.jpeg",
+          "width": 1067,
+          "height": 1600,
+          "sha256": "4d13c3094129756fefb88158bda2269c483ac320b43e69b3d6ffd666ba455a60"
+        },
+        {
+          "order": 3,
+          "url": "https://siwar.ksaa.gov.sa/s-images/1148961a-a264-4b85-b78f-aeeba74054b9.jpeg",
+          "width": 1600,
+          "height": 1067,
+          "sha256": "b4858a32d089d86175e95bbe112520dd8599f21669019df36c23679ccbb15f4e"
+        }
+      ],
+      "featuredDelivery": {
+        "webp": {
+          "width": 600,
+          "height": 400,
+          "bytes": 30012,
+          "sha256": "42c4cd9414cab1d62e74ab7ece76d63bb6486002eef4f2e720b62a7325a73ecb"
+        },
+        "jpg": {
+          "width": 384,
+          "height": 256,
+          "bytes": 21948,
+          "sha256": "a75ae0f063ee5812a811d5ced52d29d8061515be18930bd09080ed497cd7fc8e"
+        }
+      }
+    }
+  ]
+}

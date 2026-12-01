@@ -1,16 +1,45 @@
-"""Generate two botanical illustrations from shared, repeatable 3D geometry."""
+"""Build the two flowers using the Siwar specimen galleries as visual references.
 
+Coordinates are Z-up, in relative plant units. The dictionary's featured plant
+sets the habit; the other photographs supply the detail of each organ. Unknown
+reverse surfaces are modelled, so both meshes are approximate.
+"""
+import json
 import math
 import random
 from pathlib import Path
 
-from meshkit import Mesh
+from meshkit import Mesh, rgb
 
 
 TAU = math.tau
 UP = (0, 0, 1)
 ORIGIN = (0, 0, 0)
 MODELS = Path(__file__).resolve().parents[2] / 'public' / 'plant-view' / 'models'
+
+
+# A small grid of colour measurements from the official close-ups is baked into
+# vertex colours. The viewer never needs a separate texture or a network request.
+REFERENCE = json.loads(Path(__file__).with_name('flower-reference-colours.json').read_text())
+
+
+def colour_grid(rows):
+    return [[tuple(bytes.fromhex(row[col:col + 6])) for col in range(0, len(row), 6)] for row in rows]
+
+
+PETAL_COLOURS = [colour_grid(grid) for grid in REFERENCE['petals']]
+CALYX_COLOURS = colour_grid(REFERENCE['calyx'])
+BRACT_COLOURS = colour_grid(REFERENCE['bract'])
+
+
+def sampled(grid, u, v):
+    x = min(1, max(0, u)) * (len(grid[0]) - 1)
+    y = min(1, max(0, v)) * (len(grid) - 1)
+    left, top = int(x), int(y)
+    right, bottom = min(left + 1, len(grid[0]) - 1), min(top + 1, len(grid) - 1)
+    lo = mix(grid[top][left], grid[top][right], x - left)
+    hi = mix(grid[bottom][left], grid[bottom][right], x - left)
+    return mix(lo, hi, y - top)
 
 
 def plus(a, b):
@@ -41,7 +70,7 @@ def frame(direction):
     return axis, right, cross(axis, right)
 
 
-def local(origin, axes, height, radius=0, angle=0):
+def local(origin, axes, height, radius = 0, angle = 0):
     along, right, across = axes
     x, y = radius * math.cos(angle), radius * math.sin(angle)
     return tuple(p + h * height + r * x + a * y for p, h, r, a in zip(origin, along, right, across))
@@ -51,235 +80,372 @@ def polar(angle, radius, z):
     return (radius * math.cos(angle), radius * math.sin(angle), z)
 
 
+def shade(color, amount):
+    return tuple(c + amount for c in color)
+
+
 def ring_faces(count, bands):
     return [(i * count + j, i * count + (j + 1) % count,
              (i + 1) * count + (j + 1) % count, (i + 1) * count + j)
             for i in range(bands) for j in range(count)]
 
 
-def profiles(m, base, axes, rings, count):
-    vertices, colors = [], []
-    for z, radius, color in rings:
-        vertices.extend(local(base, axes, z, radius, TAU * j / count) for j in range(count))
-        colors.extend([color] * count)
-    m.surface(vertices, ring_faces(count, len(rings) - 1), colors)
+def strip_faces(rows, cols):
+    return [(i * cols + j, i * cols + j + 1, (i + 1) * cols + j + 1, (i + 1) * cols + j)
+            for i in range(rows - 1) for j in range(cols - 1)]
 
 
 def caudex(m):
-    # Each root flare is part of the same smooth caudex, disappearing gradually into the bark.
-    heights = [0, .025, .055, .095, .15, .22, .30, .39, .47, .55, .63, .70, .75]
-    widths = [.207, .211, .221, .231, .247, .252, .233, .202, .169, .137, .101, .071, .031]
-    root_peaks = [(-.12, .175, .32), (.86, .132, .31), (2.05, .146, .35),
-                  (3.10, .109, .34), (4.13, .165, .29), (5.13, .11, .37)]
+    # Only the visible grey-brown shoulder is above ground in the featured specimen.
+    profile = [(0, .218), (.035, .252), (.09, .281), (.17, .291), (.23, .270), (.30, .236),
+               (.36, .199), (.42, .151), (.475, .097), (.52, .035)]
+    roots = [(-.34, .096, .26), (.81, .075, .37), (1.78, .110, .36), (3.06, .077, .31), (4.18, .097, .26), (5.20, .083, .35)]
+    sides, bands = 80, 32
     vertices, colors = [], []
-    count = 54
-    for z, radius in zip(heights, widths):
-        for j in range(count):
-            a = TAU * j / count
+    for i in range(bands):
+        z = .52 * i / (bands - 1)
+        j = next(j for j in range(1, len(profile)) if profile[j][0] + 1e-8 >= z)
+        z0, w0 = profile[j - 1]
+        z1, w1 = profile[j]
+        radius = w0 + (w1 - w0) * (z - z0) / (z1 - z0)
+        for j in range(sides):
+            a = TAU * j / sides
             ridges = 0
-            for az, length, spread in root_peaks:
-                delta = math.atan2(math.sin(a - az - z * .4), math.cos(a - az - z * .4))
-                ridges += length * math.exp(-.5 * (delta / spread) ** 2 - z / .115)
-            scallops = .044 * math.cos(5 * a + .6 + z) + .049 * math.sin(3 * a - .7)
-            r = radius * (1 + scallops) + ridges
-            vertices.append((-.061 * math.sin(z * 4.3) + r * math.cos(a),
-                             .046 * math.sin(3.1 * z) + .94 * r * math.sin(a), z))
-            grain = 3.2 * math.sin(7 * a + 1.5 * z) + 2.5 * math.cos(3 * a - 2 * z)
-            shade = grain - 14 * math.exp(-z / .10)
-            colors.append((169 + shade, 165 + shade, 142 + .9 * shade))
-    m.surface(vertices, ring_faces(count, len(heights) - 1), colors)
-    m.surface([ORIGIN] + vertices[:count], [(0, 1 + (j + 1) % count, 1 + j) for j in range(count)], '#938a77')
-    cap = tuple(sum(v[k] for v in vertices[-count:]) / count for k in range(3))
-    m.surface([cap] + vertices[-count:], [(0, 1 + j, 1 + (j + 1) % count) for j in range(count)], '#a9a58d')
+            for az, reach, spread in roots:
+                delta = math.atan2(math.sin(a - az - .5 * z), math.cos(a - az - .5 * z))
+                ridges += reach * math.exp(-.5 * (delta / spread)**2 - z / .20)
+            furrow = math.sin(13 * a + 4 * z + .8 * math.sin(4 * a + 3 * z)) + .4 * math.sin(24 * a - 8 * z)
+            r = radius * (1 + .077 * math.sin(3 * a + z) + .029 * math.cos(7 * a + 3 * z)) + ridges + .002 * furrow
+            vertices.append((-.04 * math.sin(7 * z) + r * math.cos(a), .015 * math.sin(7 * z) + .90 * r * math.sin(a), .83 * z - .013 * math.cos(3 * a) * math.exp(-z / .035)))
+            grain = 4 * furrow + 4.5 * math.sin(15 * a + 49 * z) * math.sin(8 * a - 16 * z) + 3.5 * math.sin(25 * a - 112 * z)
+            colors.append(shade((138, 128, 110), grain - 21 * math.exp(-z / .085)))
+    m.surface(vertices, ring_faces(sides, bands - 1), colors)
+    m.surface([ORIGIN] + vertices[:sides], [(0, 1 + (j + 1) % sides, 1 + j) for j in range(sides)], '#736958')
+    cap = tuple(sum(v[k] for v in vertices[-sides:]) / sides for k in range(3))
+    m.surface([cap] + vertices[-sides:], [(0, 1 + j, 1 + (j + 1) % sides) for j in range(sides)], '#89806e')
 
 
-def curved_branch(m, points, radii, color, sides=11):
-    path, widths = [], []
-    for i in range(len(points) - 1):
-        a, b, c, d = points[max(i - 1, 0)], points[i], points[i + 1], points[min(i + 2, len(points) - 1)]
-        for t in (0, 1 / 3, 2 / 3):
-            path.append(tuple(.5 * (2 * q + (-p + r) * t + (2 * p - 5 * q + 4 * r - s) * t ** 2
-                                    + (-p + 3 * q - 3 * r + s) * t ** 3)
-                              for p, q, r, s in zip(a, b, c, d)))
-            widths.append(radii[i] * (1 - t) + radii[i + 1] * t)
-    m.tube(path + [points[-1]], widths + [radii[-1]], color, sides=sides)
+def bark_branch(m, knots, radii, rng, sides = 11):
+    """Tapered Catmull-Rom branch, with shallow, interrupted leaf-scar bands."""
+    points, wide = [], []
+    for i in range(len(knots) - 1):
+        a, b, c, d = knots[max(i - 1, 0)], knots[i], knots[i + 1], knots[min(i + 2, len(knots) - 1)]
+        for t in (0, .25, .5, .75):
+            points.append(tuple(.5 * (2 * q + (-p + r) * t + (2 * p - 5 * q + 4 * r - s) * t * t + (-p + 3 * q - 3 * r + s) * t**3)
+                                for p, q, r, s in zip(a, b, c, d)))
+            wide.append(radii[i] * (1 - t) + radii[i + 1] * t)
+    points.append(knots[-1])
+    wide.append(radii[-1])
+    vertices, colors, bases = [], [], []
+    previous_side = None
+    phase = rng.uniform(0, TAU)
+    for i, p in enumerate(points):
+        direction = tuple(y - x for x, y in zip(points[max(0, i - 1)], points[min(i + 1, len(points) - 1)]))
+        axis = unit(direction)
+        if previous_side is None:
+            _, side, across = frame(direction)
+        else:
+            projection = sum(x * y for x, y in zip(axis, previous_side))
+            side = unit(plus(previous_side, times(axis, -projection)))
+            across = cross(axis, side)
+        axes = axis, side, across
+        previous_side = side
+        bases.append(axes)
+        for j in range(sides):
+            a = TAU * j / sides
+            r = wide[i] * (1 + .042 * math.cos(3 * a + phase) + .023 * math.sin(a * 5 + i * .1))
+            vertices.append(local(p, axes, 0, r, a))
+            pale = 5 * math.sin(a * 3 + phase) + 4 * math.cos(i * 1.4 + math.sin(a)) + 2 * math.sin(a * 5 - i * .9)
+            colors.append(shade((112, 102, 87), pale + 10 * i / len(points)))
+    m.surface(vertices, ring_faces(sides, len(points) - 1), colors)
+    for i in range(2, len(points) - 1, 2):
+        # Narrow bark crescents denote the scars of shed leaves on the sparsely foliated wood.
+        p, axes, r = points[i], bases[i], wide[i]
+        phase += 2.37
+        verts, tones = [], []
+        for j in range(7):
+            t = j / 6
+            a = phase + (t - .5) * 2.9
+            outer = r * (1.015 + .07 * math.sin(t * math.pi))
+            h = r * (.12 * math.sin(2 * math.pi * t) - .18 * math.sin(math.pi * t))
+            for d, color in ((-.038, '#74695a'), (.036, '#b1a58e'), (.089, '#a3967f')):
+                verts.append(local(p, axes, h + d * r, outer, a))
+                tones.append(color)
+        m.surface(verts, strip_faces(7, 3), tones)
 
 
-def adenium_leaf(m, base, angle, length, width, tilt, rng):
-    # Oblanceolate blade, glossy raised midrib and recurved, rounded shoulders.
-    direction = unit((math.cos(angle), math.sin(angle), tilt))
-    sideways = (-math.sin(angle), math.cos(angle), rng.uniform(-.65, .65))
-    side = unit(sideways)
-    normal = unit(cross(direction, side))
-    rows = [(0, .018), (.19, .22), (.42, .60), (.64, .94), (.78, 1), (.90, .73), (1, .065)]
-    vertices, faces, vein, vein_faces = [], [], [], []
-    roll = rng.uniform(-.13, .13)
-    arch = length * rng.uniform(.085, .16)
-    for i, (t, spread) in enumerate(rows):
-        p = plus(plus(base, times(direction, length * t)), times(normal, math.sin(t * math.pi) * arch))
-        mid = plus(p, times(normal, .09 * width * spread))
-        for x in [-1, 0, 1]:
-            v = plus(p, times(side, spread * width * x * .5))
-            vertices.append(mid if x == 0 else plus(v, times(normal, roll * width * x * spread)))
-        rib_half = width * (.018 + .016 * (1 - t)) * math.sin(t * math.pi) + .0002
-        vein.extend([plus(mid, plus(times(side, -rib_half), times(normal, .0007))),
-                     plus(mid, plus(times(side, rib_half), times(normal, .0007)))])
-        if i:
-            k = (i - 1) * 3
-            faces.extend([(k, k + 3, k + 4, k + 1), (k + 1, k + 4, k + 5, k + 2)])
-            v = (i - 1) * 2
-            vein_faces.append((v, v + 2, v + 3, v + 1))
-    m.surface(vertices, faces, rng.choice(['#437951', '#396e49', '#4b8152', '#568951', '#47784a', '#668e51']))
-    m.surface(vein, vein_faces, '#87a566')
+def adenium_leaf(m, base, angle, length, width, tilt, young, rng):
+    # Blunt, thick blades with a pale underside, a visibly rolled rim and a continuous midrib.
+    direction, side, normal = frame(polar(angle, 1, tilt))
+    roll = rng.uniform(-.66, .66)
+    side, normal = (plus(times(side, math.cos(roll)), times(normal, math.sin(roll))),
+                    plus(times(normal, math.cos(roll)), times(side, -math.sin(roll))))
+    top_color = rgb(rng.choice(['#39733e', '#31663a', '#305f35', '#395e36', '#528043', '#386945']))
+    if young:
+        top_color = rgb(rng.choice(['#85a840', '#7ba248', '#90b846', '#749c3c']))
+    bottom_color = rgb(rng.choice(['#83996a', '#839b62', '#8da168', '#7f9b64']))
+    rows = [(0, .035), (.12, .19), (.28, .45), (.45, .71), (.60, .91), (.72, 1), (.84, .96), (.93, .74), (.982, .40), (1, .025)]
+    across = [-1, -.47, 0, .47, 1]
+    vertices, top, lower = [], [], []
+    centerline = []
+    curl, tip_turn = rng.uniform(.60, .95), rng.uniform(.017, .075)
+    tilt_bias = 1 if rng.random() > .5 else -1
+    for t, fullness in rows:
+        turn = tilt_bias * tip_turn * (t * t + .25 * math.sin(t * math.pi)) * length
+        arch = .095 * length * math.sin(t * math.pi) - .12 * length * t * t
+        center = plus(plus(base, times(direction, length * t)), plus(times(normal, arch), times(side, turn)))
+        centerline.append(center)
+        for x in across:
+            wave = math.sin(t * math.pi * 2.15 + tilt_bias * x)
+            cupping = (abs(x)**1.9) * width * fullness * (.15 + curl * t * .18 + wave * .035)
+            twist = tilt_bias * x * .16 * t * t * width
+            p = plus(plus(center, times(side, x * width * .5 * fullness)), times(normal, cupping + twist))
+            vertices.append(p)
+            edge = max(0, (abs(x) - .60) / .40)
+            top.append(shade(top_color, 8 * t - 6 * (1 - abs(x)) * math.sin(math.pi * t) + 7 * edge))
+            lower.append(shade(bottom_color, 8 * abs(x) - 6 * (1 - t)))
+    # Both skins use the same diagonal on each curved quad. Opposing diagonals
+    # can cross on tightly rolled leaves, making speckles when the plant turns.
+    quads = strip_faces(len(rows), len(across))
+    faces = [tri for a, b, c, d in quads for tri in ((a, b, c), (a, c, d))]
+    n = len(vertices)
+    bottom = [plus(p, times(normal, -.015 * width)) for p in vertices]
+    edge = [i * 5 for i in range(len(rows))] + [i * 5 + 4 for i in reversed(range(len(rows)))]
+    rim_faces = [(i, j, n + j, n + i) for i, j in zip(edge, edge[1:] + edge[:1])]
+    m.surface(vertices + bottom, faces + [tuple(n + x for x in reversed(f)) for f in faces] + rim_faces, top + lower)
+    vein, shades = [], []
+    for (t, _), p in zip(rows, centerline):
+        w = width * (.010 + .017 * (1 - t))
+        p = plus(p, times(normal, .005 * width))
+        vein.extend([plus(p, times(side, -w)), plus(p, times(side, w))])
+        shades.extend([mix(top_color, rgb('#b6c991'), .44 * (1 - t * .8))] * 2)
+    m.surface(vein, strip_faces(len(rows), 2), shades)
+
+
+def rose_bud(m, base, direction, length):
+    axes = frame(direction)
+    rings = [(0, .052, '#8e8965'), (.18, .11, '#a49a74'), (.43, .14, '#c58691'), (.65, .205, '#c9648e'),
+           (.82, .14, '#be4d7c'), (.92, .09, '#b54a77'), (1, .012, '#a8446e')]
+    vertices, colors = [], []
+    for t, w, c in rings:
+        for j in range(12):
+            a = TAU * j / 12
+            seam = (1 + math.cos(3 * a + 4 * t)) * .5
+            vertices.append(local(base, axes, t * length, length * w * (1 - .11 * seam), a))
+            colors.append(shade(rgb(c), 6 - 16 * seam))
+    m.surface(vertices, ring_faces(12, len(rings) - 1), colors)
 
 
 def desert_rose(m, base, direction, radius, rng):
+    """The featured flower and the second gallery photograph share a rose-pink five-lobed limb."""
     axes = frame(direction)
-    r = radius
-    colors = rng.choice([
-        ('#f8d7bd', '#f4b9b8', '#ed859d', '#d9597e', '#c9436c'),
-        ('#f7d8bd', '#f8c2c6', '#ed8eac', '#de638f', '#d14c79'),
-        ('#f9dbbd', '#f8c6c0', '#f197a5', '#df627e', '#cd4b6a'),
-    ])
+    def at(h, rad, angle):
+        return local(base, axes, h * radius, rad * radius, angle)
+    # The exterior of the long fused tube and its recessed, golden striped inner throat.
+    bands = [(0, .065, '#9e967c'), (.17, .11, '#b49881'), (.44, .14, '#ba8a84'), (.69, .22, '#cc907f'),
+           (.82, .28, '#e4abab'), (.78, .235, '#ebbd92'), (.65, .196, '#d99c63'), (.48, .146, '#bb793f'), (.40, .120, '#8b532f')]
+    vertices, colors = [], []
+    for idx, (h, w, col) in enumerate(bands):
+        for j in range(45):
+            a = TAU * j / 45
+            ridge = max(0, math.cos(10 * a + .25 * math.sin(5 * a)))**3
+            vertices.append(at(h, w * (1 + .025 * math.cos(5 * a)), a))
+            color = rgb(col)
+            if idx > 4:
+                color = mix(color, rgb('#995933'), .38 * ridge)
+            colors.append(shade(color, -14 * ridge if idx > 4 else 4 * math.cos(5 * a)))
+    m.surface(vertices, ring_faces(45, len(bands) - 1), colors)
+    disk = [at(.393, 0, 0)] + [at(.401, .119, TAU * j / 20) for j in range(20)]
+    m.surface(disk, [(0, 1 + j, 1 + (j + 1) % 20) for j in range(20)], '#805c3c')
+    for k in range(5):
+        a = TAU * k / 5
+        m.surface([at(.01, .064, a), at(.12, .11, a - .29), at(.15, .14, a), at(.12, .11, a + .29), at(.26, .145, a + .13)],
+                  [(0, 1, 2), (0, 2, 3), (1, 4, 2), (2, 4, 3)], ['#687b49', '#7c895a', '#8b955c', '#7f8d58', '#9e9e72'])
+
+    # Each petal has its own rounded, slightly folded blade. The paddles flare from the narrow tube.
+    rows = [(0, .228, .165), (.09, .32, .245), (.22, .465, .326), (.39, .637, .396), (.56, .803, .425),
+          (.71, .952, .405), (.83, 1.04, .342), (.93, 1.096, .239), (.985, 1.12, .116), (1, 1.12, .015)]
+    xs = [-1, -.77, -.5, -.25, 0, .25, .5, .77, 1]
     phase = rng.uniform(0, TAU)
-    rings = [(0, .052, '#c6a191'), (.18, .11, '#cda38c'), (.39, .14, '#bd8e7f'),
-             (.62, .155, '#b48273'), (.74, .22, '#f0c19a'), (.82, .32, colors[0])]
-    profiles(m, base, axes, [(h * r, w * r, c) for h, w, c in rings], 20)
-    # A visible eye deep inside the open, five-lobed fused corolla.
-    center = local(base, axes, .405 * r)
-    eye = [local(base, axes, .415 * r, .137 * r, TAU * j / 15) for j in range(15)]
-    m.surface([center] + eye, [(0, j + 1, (j + 1) % 15 + 1) for j in range(15)], '#ad7951')
-
-    for petal in range(5):
-        angle = phase + TAU * petal / 5
-        twist = rng.uniform(.10, .23)
-        length = rng.uniform(.97, 1.04)
-        tip_lift = rng.uniform(-.06, .08)
-        # The first ring forms an unbroken lip; the outer lobes partially overlap and curl back.
-        rings = [(0, .315, .632, .816, .00), (.19, .50, .665, .94, .014),
-                 (.48, .76, .67, 1.08, .06), (.74, .94, .59, 1.11, .145),
-                 (.92, 1.03, .37, 1.06, .115), (1, 1.055, .11, 1.015, .030)]
-        vertices, shades, faces = [], [], []
-        for j, (t, dist, half_angle, level, retreat) in enumerate(rings):
-            for f in (-1, -.5, 0, .5, 1):
-                a = angle + twist * t + half_angle * f
-                d = r * (dist * (1 + (length - 1) * t) - retreat * f * f)
-                h = r * (level + tip_lift * t + .055 * math.sin(math.pi * t) * (1 - abs(f))
-                         - .070 * t * f * f + .040 * f * t)
-                vertices.append(local(base, axes, h, d, a))
-                shades.append(colors[min(j, len(colors) - 1)])
-            if j:
-                offset = (j - 1) * 5
-                faces.extend((offset + c, offset + 5 + c, offset + 6 + c, offset + c + 1) for c in range(4))
-        m.surface(vertices, faces, shades)
-        # A thin nectar guide follows the centre of each lobe, fading into the pink limb.
-        centerline = [mix(vertices[2], vertices[7], .10), vertices[7], mix(vertices[7], vertices[12], .35)]
-        lateral = unit(tuple(x - y for x, y in zip(vertices[8], vertices[6])))
-        guide = []
-        for p, width in zip(centerline, (.005, .014, .001)):
-            p = plus(p, times(axes[0], .0025 * r))
-            guide.extend((plus(p, times(lateral, -r * width)), plus(p, times(lateral, r * width))))
-        m.surface(guide, [(0, 2, 3, 1), (2, 4, 5, 3)], '#e59a96')
+    for k in range(5):
+        a = phase + TAU * k / 5
+        petal_tint = rng.uniform(-4, 4)
+        curl = rng.uniform(.095, .178)
+        length = rng.uniform(.96, 1.025)
+        vertices, colors = [], []
+        for t, dist, half in rows:
+            for x in xs:
+                tangential = half * x + .08 * t * t - .032 * t
+                depth = dist * length - .060 * x * x * t + .014 * math.sin(5 * t + 2 * x + k) * t
+                d = math.hypot(depth, tangential)
+                direction = a + math.atan2(tangential, depth)
+                level = .81 + .23 * math.sin(t * math.pi * .8) + .08 * t
+                level += curl * x * x * t - .105 * x * t + .042 * math.sin(7 * t + x * 2.8 + k) * t - .07 * t**5
+                level += .032 * math.sin(16 * t + 4 * x + k) * abs(x)**3 * t * t
+                vertices.append(at(level, d, direction))
+                center = mix(rgb('#efb6ae'), rgb('#e991b3'), min(1, t * 5))
+                # Slightly deepened margins and five very fine veins leading into the warm throat.
+                edge = (abs(x)**4 * .88 + .26 * t**4) * t
+                veins = (.5 + .5 * math.cos(15 * x + .4 * math.sin(4 * t)))**8
+                base_tone = mix(center, rgb('#c86291'), min(1, edge * .85))
+                measured = sampled(PETAL_COLOURS[k], (x + 1) / 2, t)
+                pigment = mix(base_tone, measured, .74 if t > .14 else .40)
+                colors.append(shade(pigment, petal_tint - 7 * veins * (1 - t) + 3 * math.sin(5 * t + k)))
+        m.surface(vertices, strip_faces(len(rows), len(xs)), colors)
+    # A set of thin, recurved anther appendages just inside the throat.
+    for k in range(5):
+        a = phase + TAU * k / 5
+        path = [at(.48, .11, a), at(.60, .135, a + .08), at(.69, .095, a + .22), at(.75, .045, a + .14)]
+        m.tube(path, [.006 * radius, .0064 * radius, .005 * radius, .002 * radius], '#a47b4b', sides = 4)
 
 
-def rose_bud(m, base, direction, length, rng):
-    axes = frame(direction)
-    rings = [(0, .06, '#8f9a72'), (.22, .13, '#b4a486'), (.45, .18, '#d3a29a'),
-             (.68, .23, '#d98698'), (.84, .17, '#d77390'), (1, .012, '#d06280')]
-    profiles(m, base, axes, [(z * length, w * length, c) for z, w, c in rings], 7)
-
-
-def rose_cluster(m, tip, a, rng, flower_count):
-    n = rng.choice((8, 9, 10))
-    start = rng.uniform(0, TAU)
-    for j in range(n):
-        angle = start + j * 2.40 + rng.uniform(-.22, .22)
-        leaf_base = plus(tip, polar(angle, .007, -.035 + .007 * j))
-        adenium_leaf(m, leaf_base, angle, rng.uniform(.151, .230), rng.uniform(.055, .082),
-                     rng.uniform(-.50, .93), rng)
-    for j in range(flower_count):
-        heading = a + (j - (flower_count - 1) / 2) * 1.84 + rng.uniform(-.20, .20)
-        spread = rng.uniform(.065, .105)
-        end = plus(tip, polar(heading, spread, rng.uniform(.055, .10)))
-        m.tube([tip, mix(tip, end, .52), end], [.010, .008, .005], '#a5a47e', sides=5)
-        axis = (*polar(heading, 1, 0)[:2], rng.uniform(.52, 1.04))
-        desert_rose(m, end, axis, rng.uniform(.098, .129), rng)
-    if flower_count < 2 or rng.random() < .48:
-        heading = a + rng.choice((1, -1)) * rng.uniform(.95, 1.9)
-        end = plus(tip, polar(heading, .055, .066))
-        m.tube([tip, end], [.007, .004], '#a8a680', sides=5)
-        rose_bud(m, end, polar(heading, .56, .93), rng.uniform(.073, .094), rng)
+def rosette(m, tip, angle, size, rng, flower = False):
+    leaves = rng.choice([5, 6, 7, 8])
+    phase = rng.uniform(0, TAU)
+    for j in range(leaves):
+        a = phase + j * 2.398 + rng.uniform(-.27, .27)
+        young = j >= leaves - 2
+        base = plus(tip, polar(a, .006 * size, (-.028 + .0044 * j) * size))
+        length = rng.uniform(.146, .216) * size * (.73 if young else 1)
+        width = length * rng.uniform(.43, .55)
+        tilt = rng.uniform(.72, 1.8) if young else rng.uniform(-.22, 1.03)
+        adenium_leaf(m, base, a, length, width, tilt, young, rng)
+    if flower:
+        heading = -1.95
+        pedicel = plus(tip, polar(heading, .075, .033))
+        m.tube([tip, pedicel], [.007, .0046], '#7b8758', sides = 6)
+        desert_rose(m, pedicel, polar(heading, 1, .42), .080, rng)
+        bud = plus(tip, polar(heading - .65, .026, .030))
+        rose_bud(m, bud, polar(heading - .90, .42, .93), .100)
 
 
 def adenium():
-    rng = random.Random(30412)
+    rng = random.Random(87151)
     m = Mesh()
     caudex(m)
-    branch_specs = [(-154, .52, .40, .96), (-87, .50, .49, 1.10), (-18, .60, .43, .99),
-                    (54, .57, .47, 1.11), (134, .54, .45, 1.03), (17, .25, .59, 1.28)]
-    for i, (degrees, reach, start_z, height) in enumerate(branch_specs):
+    # The photographed plant has spreading, crooked branches. Its single flower sits low at front left.
+    limbs = [(-145, .79, .44), (-96, .50, .67), (-38, .66, .62), (4, .95, .52), (23, .68, .72),
+           (66, .60, .81), (101, .39, .91), (148, .48, .74), (177, .59, .61), (-9, .34, .86)]
+    for i, (degrees, reach, height) in enumerate(limbs):
         a = math.radians(degrees)
-        rise = height - start_z
-        p0 = polar(a, .035, start_z)
-        wind = [1, -1, -.7, 1, -.8, 1.2][i]
-        p1 = polar(a - .18 * wind, reach * .29, start_z + .29 * rise)
-        p2 = polar(a + .06 * wind, reach * .61, start_z + .45 * rise)
-        p3 = polar(a + .13 * wind, reach * .85, start_z + .63 * rise)
-        neck = polar(a + .06 * wind, reach * .95, start_z + .78 * rise)
+        z0 = rng.uniform(.21, .32)
+        bend = rng.uniform(-.36, .33)
+        root = polar(a, .085, z0)
+        first = polar(a - .20, reach * .26, z0 + (height - z0) * .37)
+        elbow = polar(a + bend, reach * .46, z0 + (height - z0) * .54)
+        branch = polar(a + bend * .36, reach * .69, z0 + (height - z0) * .70)
+        neck = polar(a - .05, reach * .86, z0 + (height - z0) * .83)
         tip = polar(a, reach, height)
-        curved_branch(m, [p0, p1, p2, p3, neck, tip], [.086, .078, .056, .035, .026, .013],
-                      ['#aaa78f', '#a9a58e', '#a6a48c'][i % 3], 13)
-        rose_cluster(m, tip, a, rng, (2, 2, 2, 1, 2, 2)[i])
-        turn = (1 if i % 2 == 0 else -1) * rng.uniform(.85, 1.36)
-        fork = plus(p2, polar(a + turn * .80, .13, .10))
-        side_tip = plus(p2, polar(a + turn + .10, rng.uniform(.22, .32), rng.uniform(.24, .32)))
-        near_tip = plus(mix(fork, side_tip, .57), polar(a + turn + .5, .015, -.022))
-        curved_branch(m, [p2, fork, near_tip, side_tip], [.041, .031, .021, .011], '#a7a78c', 10)
-        rose_cluster(m, side_tip, a + turn, rng, (1, 0, 2, 1, 1, 1)[i])
-        if i in (0, 2, 4):
-            sub_tip = plus(neck, polar(a - turn * 1.4, .12, rng.uniform(.065, .115)))
-            curved_branch(m, [neck, mix(neck, sub_tip, .58), sub_tip], [.021, .015, .008], '#a7a58b', 8)
-            rose_cluster(m, sub_tip, a - turn, rng, 0)
+        thick = rng.uniform(.040, .059)
+        bark_branch(m, [root, first, elbow, branch, neck, tip], [thick, thick * .85, thick * .63, .023, .014, .009], rng)
+        rosette(m, tip, a, rng.uniform(.92, 1.15), rng, flower = i == 0)
+        for j in range(2 if i in (1, 2, 3, 4, 5, 6, 7, 8) else 1):
+            node = branch if j == 0 else elbow
+            turn = (.86 + j * .22) * (-1 if (i + j) % 2 else 1)
+            aa = a + turn
+            h = rng.uniform(.075, .18)
+            v = rng.uniform(.12, .22)
+            joint = plus(node, polar(aa - .13, v * .48, h * .34))
+            end = plus(node, polar(aa, v, h))
+            bark_branch(m, [node, joint, end], [.023, .013, .008], rng, sides = 9)
+            rosette(m, end, aa, rng.uniform(.85, 1.05), rng)
+        if i in (0, 1, 3, 4, 5, 6, 7, 8, 9):
+            end = plus(first, polar(a - .8, .17, rng.uniform(.14, .21)))
+            bark_branch(m, [first, mix(first, end, .51), end], [.026, .018, .010], rng, sides = 8)
+            rosette(m, end, a - 1, rng.uniform(.80, .94), rng)
+    # Low outer shoots break the dark lower outline, as on the side lit by the sun in image one.
+    for a, h, r in [(-.78, .25, .62), (-1.56, .23, .43), (-2.65, .29, .41)]:
+        root = polar(a, .12, .21)
+        elbow = polar(a + .17, r * .56, .28)
+        end = polar(a, r, h)
+        bark_branch(m, [root, elbow, end], [.030, .018, .009], rng, sides = 9)
+        rosette(m, end, a, 1, rng)
     return m
 
 
 def lavender_leaf(m, base, angle, length, width, slope, rng):
-    direction = unit((math.cos(angle), math.sin(angle), slope))
-    side = unit((-math.sin(angle), math.cos(angle), rng.uniform(-.35, .35)))
-    normal = unit(cross(direction, side))
-    vertices, faces = [], []
-    tooth_count = rng.choice((5, 6))
-    n = 2 * tooth_count + 3
-    curl = length * rng.uniform(.04, .15)
-    for i in range(n):
-        t = i / (n - 1)
-        p = plus(plus(base, times(direction, t * length)), times(normal, curl * math.sin(math.pi * t)))
-        fullness = math.sin(math.pi * t) ** .55
-        tooth = .67 if i % 2 else 1
-        half = width * .5 * (.025 + .975 * fullness) * tooth
-        rise = .085 * width * fullness
-        for f in [-1, 0, 1]:
-            q = plus(p, times(side, f * half))
-            if f and i % 2 == 0:
-                q = plus(q, times(direction, -.014 * length * fullness))
-            vertices.append(plus(q, times(normal, rise * (1 - abs(f)))))
-        if i:
-            k = (i - 1) * 3
-            faces.extend([(k, k + 3, k + 4, k + 1), (k + 1, k + 4, k + 5, k + 2)])
-    m.surface(vertices, faces, rng.choice(['#819783', '#8a9e88', '#849d87', '#92a68c',
-                                         '#77927f', '#789381', '#8aa18b']))
+    direction, side, normal = frame(polar(angle, 1, slope))
+    tone = rgb(rng.choice(['#6d845c', '#7a925e', '#638258', '#728761', '#758b61', '#7f966d']))
+    vertices, colors = [], []
+    teeth = rng.choice([4, 5])
+    count = teeth * 2 + 3
+    tilt = rng.uniform(-.29, .29)
+    for i in range(count):
+        t = i / (count - 1)
+        center = plus(plus(base, times(direction, length * t)), times(normal, length * (.07 * math.sin(math.pi * t) - .05 * t * t)))
+        fullness = math.sin(t * math.pi)**.64
+        recess = .74 if i % 2 else 1
+        for x in [-1, 0, 1]:
+            p = plus(center, times(side, x * .5 * width * (.018 + fullness * recess)))
+            if x and i % 2 == 0:
+                p = plus(p, times(direction, -length * .018 * fullness))
+            p = plus(p, times(normal, (abs(x) * -.10 + x * tilt * t) * width * fullness))
+            vertices.append(p)
+            colors.append(shade(tone, (9 + 2 * math.sin(t * 8 + angle)) if not x else -1 + 4 * t))
+    m.surface(vertices, strip_faces(count, 3), colors)
 
 
 def foliage(m, start, end, outward, rng, pairs):
     phase = outward + rng.uniform(-.7, .7)
     for i in range(pairs):
-        t = (i + .48) / pairs
+        t = (i + .38) / pairs
         node = mix(start, end, t)
-        length = rng.uniform(.081, .124) * (1.1 - .22 * t)
-        width = length * rng.uniform(.147, .198)
+        length = rng.uniform(.082, .125) * (1.13 - .20 * t)
+        width = length * rng.uniform(.105, .160)
         angle = phase + i * math.pi / 2 + rng.uniform(-.13, .13)
         for heading in [angle, angle + math.pi]:
-            lavender_leaf(m, node, heading, length, width, rng.uniform(-.05, 1.0), rng)
+            lavender_leaf(m, node, heading, length, width, rng.uniform(.24, 1.35), rng)
+
+
+def lavender_calyx(m, base, direction, length, width, rng):
+    """Short velvety violet-grey calyx, with a five-toothed rim and a recessed mouth."""
+    axes = frame(direction)
+    phase = rng.uniform(0, TAU)
+    body = rgb(rng.choice(['#706573', '#736772', '#615a65', '#716975', '#81727e', '#6b6071']))
+    patch = rng.random()
+    vertices, colors = [], []
+    sides = 6
+    rings = [(0, .49, -9), (.53, 1, -4), (1, .83, 23), (.84, .45, 0)]
+    for row, (h, w, tint) in enumerate(rings):
+        for j in range(sides):
+            a = TAU * j / sides
+            ridge = math.cos(4 * a + phase)
+            h1 = h + (.052 * ridge if row == 2 else 0)
+            vertices.append(local(base, axes, length * h1, width * w * (1 + .115 * ridge), a))
+            measured = sampled(CALYX_COLOURS, (patch + j / sides) % 1, (patch * .78 + row * .22) % 1)
+            colors.append(shade(mix(body, measured, .67), tint + 8 * ridge + 4 * math.sin(3 * a + 1.3 * row)))
+    # The closed dark centre shares its rim vertices with the calyx.
+    opening = len(vertices)
+    inner = opening - sides
+    vertices.append(local(base, axes, length * .79))
+    colors.append('#4c4252')
+    cap = [(inner + j, inner + (j + 1) % sides, opening) for j in range(sides)]
+    m.surface(vertices, ring_faces(sides, len(rings) - 1) + cap, colors)
+    # Thin grey cilia soften the cup margin at close range, as in the dictionary macro.
+    for j in range(2 if int(phase * 9) % 4 == 0 else 1):
+        a = phase + j * 2.53
+        m.surface([local(base, axes, .88 * length, .89 * width, a - .05),
+                   local(base, axes, .91 * length, .92 * width, a + .05),
+                   local(base, axes, 1.045 * length, 1.17 * width, a + .035)],
+                  [(0, 1, 2)], [rgb('#807781'), rgb('#8e858d'), rgb('#b6abb6')])
+    return local(base, axes, length * .99)
+
+
+def lilac_floret(m, base, direction, width, rng):
+    axes = frame(direction)
+    tint = rng.choice(['#ddcced', '#d1bde7', '#dac6ec', '#e4d5ee', '#cbb7e2'])
+    throat = local(base, axes, width * .55)
+    phase = rng.uniform(0, TAU)
+    # Unequal lobes split the upper and three-part lower lip of the tiny pale flowers.
+    for j, size in enumerate((.62, .68, .91, 1.03, .87)):
+        a = phase + TAU * j / 5
+        vertices = [local(base, axes, .13 * width, .13 * width, a),
+                  local(throat, axes, .07 * width, size * .66 * width, a - .28),
+                  local(throat, axes, .09 * width, size * .66 * width, a + .28),
+                  local(throat, axes, .18 * width, size * .90 * width, a - .23),
+                  local(throat, axes, .22 * width, size * .98 * width, a),
+                  local(throat, axes, .13 * width, size * .91 * width, a + .23)]
+        m.surface(vertices, [(0, 1, 2), (1, 3, 4, 2), (2, 4, 5)], ['#ac98c3', tint, tint, tint, '#e6dbef', tint])
 
 
 def lavender_spike(m, base, direction, length, radius, rng):
@@ -287,101 +453,98 @@ def lavender_spike(m, base, direction, length, radius, rng):
     phase = rng.uniform(0, TAU)
     def at(h, rad, angle):
         return local(base, axes, h * length, rad * radius, angle)
+    rows = [(0, .15, '#8e8c7e'), (.045, .52, '#77746e'), (.15, .82, '#625c67'),
+          (.39, .90, '#635865'), (.58, .80, '#776578'), (.76, .62, '#786381'), (.88, .24, '#796381')]
+    verts, colors = [], []
+    for i, (h, w, tone) in enumerate(rows):
+        for j in range(12):
+            a = TAU * j / 12
+            verts.append(at(h, w * (1 + .064 * math.sin(3 * a + i)), a))
+            colors.append(shade(rgb(tone), 5 * math.sin(4 * a + i * 1.59)))
+    m.surface(verts, ring_faces(12, len(rows) - 1), colors)
+    for ring in range(4):
+        h = .045 + .148 * ring
+        reach = .58 + .31 * math.sin(math.pi * (h + .09))
+        for j in range(4):
+            a = phase + TAU * j / 4 + ring * .80 + rng.uniform(-.12, .12)
+            x = at(h, reach * .75, a)
+            outward = unit(plus(times(axes[0], .91), plus(times(axes[1], math.cos(a) * .42), times(axes[2], math.sin(a) * .42))))
+            opening = lavender_calyx(m, x, outward, rng.uniform(.175, .225) * length, radius * rng.uniform(.27, .40), rng)
+            if (j + ring * 2) % 5 == 1:
+                lilac_floret(m, opening, outward, radius * rng.uniform(.43, .64), rng)
 
-    levels = [(0, .22, '#778775'), (.095, .64, '#7d817e'), (.23, .91, '#76758c'),
-              (.43, .98, '#74758c'), (.66, .86, '#797393'), (.84, .67, '#807a9a'),
-              (1, .24, '#8880a1')]
-    profiles(m, base, axes, [(h * length, w * radius, color) for h, w, color in levels], 8)
-    for j in range(6):
-        h = .045 + .127 * j
-        width = .45 + .52 * math.sin(math.pi * (.09 + h)) ** .65
-        for k in range(4):
-            a = phase + TAU * k / 4 + (j % 2) * math.pi / 4 + .14 * j
-            top = h + rng.uniform(.16, .23)
-            bract = [at(h, width * .73, a), at(h + .09, width * 1.10, a - .48),
-                     at(h + .105, width * 1.26, a), at(h + .09, width * 1.10, a + .48),
-                     at(top, width * 1.05, a + .03)]
-            m.surface(bract, [(0, 1, 2), (0, 2, 3), (1, 4, 2), (2, 4, 3)],
-                      rng.choice(['#7d78a6', '#857eac', '#9286b4', '#948bb8', '#7e769f']))
-            if (k + j) % 3 == 0 and 0 < j < 5:
-                # Small paler, lipped flowers emerge between the papery bracts.
-                lip = [at(h + .095, width * 1.11, a), at(h + .126, width * 1.46, a - .19),
-                       at(h + .145, width * 1.57, a - .075), at(h + .129, width * 1.43, a),
-                       at(h + .155, width * 1.53, a + .105), at(h + .127, width * 1.43, a + .22)]
-                m.surface(lip, [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)],
-                          rng.choice(['#b4a2e6', '#c4b2ec', '#b1a3de', '#c7b3e7']))
-    for k in range(3):
-        a = phase + TAU * k / 3 + rng.uniform(-.26, .26)
-        height = rng.uniform(1.16, 1.30)
-        width = rng.uniform(.84, 1.05)
-        tuft = [at(.86, .42, a), at(.996, .84, a - width * .46), at(1.04, 1.04, a),
-                at(.996, .84, a + width * .46), at(height, rng.uniform(.68, 1.05), a + .16)]
-        m.surface(tuft, [(0, 1, 2), (0, 2, 3), (1, 4, 2), (2, 4, 3)],
-                  rng.choice(['#a49ac4', '#aba1cc', '#9b94bc', '#a59bc6']))
+    # Multiple cupped violet bracts form the visibly folded crown in the macro photograph.
+    for j in range(5):
+        a = phase + j * TAU / 5 + rng.uniform(-.21, .16)
+        tall = rng.uniform(.92, 1.08)
+        w = rng.uniform(.48, .65)
+        levels = [(.59, .49, .04), (.69, .68, w * .65), (.80, .76, w), (.89, .71, w * .79), (tall, .42 + rng.random() * .21, .015)]
+        vertices, tones = [], []
+        mid_tone = rgb(rng.choice(['#8963aa', '#8765ad', '#835ca4', '#9270b1', '#795799']))
+        for i, (h, rad, width) in enumerate(levels):
+            for x in [-1, 0, 1]:
+                vertices.append(at(h + (i * .007 if x else 0), rad * (1 - .17 * abs(x)), a + x * width))
+                measured = sampled(BRACT_COLOURS, (x + 1) / 2, 1 - i / (len(levels) - 1))
+                tones.append(shade(mix(mid_tone, measured, .57), 13 if x == 1 else (-5 if x == - 1 else 5)))
+        m.surface(vertices, strip_faces(len(levels), 3), tones)
 
 
 def lavender():
-    rng = random.Random(92842)
+    rng = random.Random(75389)
     m = Mesh()
-    m.tube([ORIGIN, (0, 0, .049), (.006, -.009, .084), (-.004, .012, .142)],
-           [.049, .046, .039, .025], '#8d806c', sides=10)
-    for i in range(12):
-        a = i * TAU / 12 + rng.uniform(-.16, .14)
-        reach = rng.uniform(.24, .42)
-        start = polar(a, rng.uniform(.011, .041), rng.uniform(.018, .059))
-        p1 = polar(a - .12, reach * .38, rng.uniform(.085, .16))
-        p2 = polar(a - .02, reach * .67, rng.uniform(.24, .34))
-        p3 = polar(a + .06, reach * .82, p2[2] + rng.uniform(.10, .17))
-        m.tube([start, p1, p2, p3], [.022, .015, .009, .006], '#8e8e78', sides=6)
-        foliage(m, p1, p2, a, rng, 3)
-        foliage(m, p2, p3, a + .8, rng, 3)
-        for k in range(2):
-            node = mix(p1, p2, rng.uniform(.02, .46))
-            heading = a + (.75 if k else -.85) + rng.uniform(-.45, .45)
-            lower_tip = plus(node, polar(heading, rng.uniform(.12, .22), rng.uniform(.05, .14)))
-            elbow = plus(mix(node, lower_tip, .54), polar(heading, .014, -.025))
-            m.tube([node, elbow, lower_tip], [.008, .006, .003], '#8a947f', sides=5)
-            foliage(m, mix(node, elbow, .26), lower_tip, heading, rng, 5)
-        # Two shoots per branch, one sometimes remains leafy and below the flower stems.
-        for fork in range(2):
-            turn = rng.uniform(.12, .48) * (1 if fork == 0 else -1)
-            node = p3 if fork == 0 else mix(p1, p2, rng.uniform(.54, .9))
-            step = rng.uniform(.055, .105)
-            tip = plus(node, polar(a + turn * 2, step, rng.uniform(.095, .17)))
-            m.tube([node, tip], [.008, .0047], '#8b9b87', sides=5)
-            foliage(m, node, tip, a + turn, rng, 3)
-            if fork == 1 and i % 3 == 2:
-                continue
-            stalk_length = rng.uniform(.155, .305) * (1.04 if fork == 0 else .83)
-            lean = rng.uniform(.09, .39)
-            step2 = stalk_length * lean
-            head = plus(tip, polar(a + turn, step2, stalk_length))
-            mid = plus(tip, polar(a + turn - .14, step2 * .46, stalk_length * .52))
-            m.tube([tip, mid, head], [.0048, .0041, .0035], '#97a28c', sides=5)
-            spike_length = rng.uniform(.115, .154)
-            lavender_spike(m, head, polar(a + turn + .15, lean + .10, .98), spike_length,
-                           spike_length * rng.uniform(.125, .154), rng)
-    # A few central uprights turn the flowering silhouette into a rounded shrub.
-    for i in range(4):
-        a = i * TAU / 4 + .45
-        lower = polar(a, .038, .13)
-        leafy_top = polar(a + .33, rng.uniform(.105, .155), rng.uniform(.47, .56))
-        m.tube([lower, leafy_top], [.013, .0048], '#8b9783', sides=6)
-        foliage(m, mix(lower, leafy_top, .25), leafy_top, a, rng, 5)
-        head = plus(leafy_top, polar(a + .10, rng.uniform(.01, .05), rng.uniform(.25, .32)))
-        m.tube([leafy_top, head], [.005, .0038], '#97a38e', sides=5)
-        lavender_spike(m, head, polar(a, .13, 1), rng.uniform(.116, .15), rng.uniform(.018, .022), rng)
-    for i in range(8):
-        a = i * TAU / 8 + rng.uniform(-.15, .20)
-        start = polar(a, .045, .052)
-        elbow = polar(a - .10, rng.uniform(.11, .17), rng.uniform(.086, .13))
-        tip = polar(a + .16, rng.uniform(.27, .35), rng.uniform(.17, .24))
-        m.tube([start, elbow, tip], [.012, .007, .003], '#8a937e', sides=5)
-        foliage(m, elbow, tip, a + .3, rng, 4)
+    m.tube([ORIGIN, (.003, .002, .04), (-.011, .006, .105), (.010, .015, .16)],
+           [.047, .043, .031, .016], '#887c67', sides = 9)
+    # A crowded grey-green mound with pale, bare flower stalks rising well above the foliage.
+    for i in range(16):
+        a = i * TAU / 16 + rng.uniform(-.15, .15)
+        reach = rng.uniform(.23, .47)
+        start = polar(a, rng.uniform(.012, .046), rng.uniform(.010, .060))
+        fork = polar(a - .15, reach * .46, rng.uniform(.085, .185))
+        leafy = polar(a + .04, reach * .79, rng.uniform(.27, .38))
+        tip = polar(a + .12, reach * .95, leafy[2] + rng.uniform(.08, .17))
+        m.tube([start, fork, leafy, tip], [.017, .012, .007, .0042], rng.choice(['#928475', '#8e8271', '#918570']), sides = 6)
+        foliage(m, fork, leafy, a, rng, 4)
+        foliage(m, leafy, tip, a + .6, rng, 4)
+        for j in range(2):
+            node = mix(fork, leafy, rng.uniform(.08, .60))
+            heading = a + (-.84 if j == 0 else .81) + rng.uniform(-.35, .35)
+            offshoot = plus(node, polar(heading, rng.uniform(.105, .19), rng.uniform(.070, .15)))
+            m.tube([node, offshoot], [.006, .0029], '#83906e', sides = 5)
+            foliage(m, node, offshoot, heading, rng, 4)
+        for j in range(2):
+            node = tip if j == 0 else mix(leafy, tip, rng.uniform(.03, .48))
+            heading = a + (rng.uniform(-.4, .4) if j == 0 else -1.18)
+            lean = rng.uniform(.10, .48)
+            length = rng.uniform(.23, .42) * (1 if j == 0 else .86)
+            root = plus(node, polar(heading, rng.uniform(.038, .073), rng.uniform(.050, .11)))
+            m.tube([node, root], [.0055, .0038], '#879372', sides = 5)
+            foliage(m, node, root, heading, rng, 2)
+            high = plus(root, polar(heading, length * lean, length))
+            middle = plus(root, polar(heading - .09, length * lean * .53, length * .53))
+            m.tube([root, middle, high], [.0038, .0035, .0033], rng.choice(['#b0ac9e', '#aca997', '#aea897']), sides = 6)
+            spike = rng.uniform(.084, .118)
+            lavender_spike(m, high, polar(heading + .17, lean + .05, 1), spike, spike * rng.uniform(.124, .158), rng)
+    for i in range(6):
+        a = i * TAU / 6 + .35
+        below = polar(a, .038, .085)
+        leafy = polar(a + .21, rng.uniform(.108, .18), rng.uniform(.43, .58))
+        m.tube([below, leafy], [.011, .004], '#7e8c70', sides = 6)
+        foliage(m, mix(below, leafy, .19), leafy, a, rng, 6)
+        top = plus(leafy, polar(a, rng.uniform(.01, .09), rng.uniform(.24, .35)))
+        m.tube([leafy, top], [.0040, .0032], '#b5b09d', sides = 6)
+        spike = rng.uniform(.091, .118)
+        lavender_spike(m, top, polar(a, .16, 1), spike, spike * rng.uniform(.14, .16), rng)
+    for j in range(9):
+        a = j * TAU / 9 + rng.uniform(-.11, .12)
+        root = polar(a, .031, .044)
+        elbow = polar(a - .11, rng.uniform(.145, .20), rng.uniform(.10, .16))
+        end = polar(a + .06, rng.uniform(.28, .38), rng.uniform(.18, .28))
+        m.tube([root, elbow, end], [.010, .006, .0033], '#83846b', sides = 5)
+        foliage(m, elbow, end, a, rng, 4)
     return m
 
 
 if __name__ == '__main__':
-    MODELS.mkdir(parents=True, exist_ok=True)
+    MODELS.mkdir(parents = True, exist_ok = True)
     adenium().save(MODELS / 'adenium.glb', 'Adenium obesum')
     lavender().save(MODELS / 'lavender.glb', 'Lavandula dentata')

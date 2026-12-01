@@ -138,6 +138,28 @@ test('only the audited five UUIDs have a view, and their public media exactly ma
   }
 })
 
+test('frame zero is the reviewed dictionary image and all 24 views satisfy the on-demand media budget', async () => {
+  const provenance = await json('docs/plant-viewer-provenance.json', projectRoot)
+  assert.equal(provenance.revision, 'photo-1')
+  assert.deepEqual(provenance.plants.map(p => p.gallery.length), [4, 2, 4, 4, 3])
+  for (const plant of provenance.plants) {
+    assert.equal(plantViews.get(plant.uuid).slug, plant.slug)
+    assert.equal(plant.featuredImage, plant.gallery[0].url)
+    if (plant.slug === 'mangrove') assert.equal(plantViews.get(plant.uuid).sourceNote, plant.featuredImageNote)
+    for (const format of ['webp', 'jpg']) {
+      const seen = new Set()
+      for (let i = 0; i < 24; i++) {
+        const bytes = await readFile(new URL('plant-view/spins/' + plant.slug + '/' + String(i).padStart(2, '0') + '.' + format, dist))
+        const digest = createHash('sha256').update(bytes).digest('hex')
+        assert.ok(bytes.length <= (format === 'webp' ? 82_000 : 43_000))
+        if (i === 0) assert.equal(digest, plant.featuredDelivery[format].sha256)
+        seen.add(digest)
+      }
+      assert.equal(seen.size, 24, plant.slug + ' has repeated views')
+    }
+  }
+})
+
 test('opening the map page or embedding its widget has no static dependency on the viewer or its media', async () => {
   const viewerFiles = assets.filter(entry => /^plant-viewer-[\w-]+\.js$/.test(entry.name))
   assert.equal(viewerFiles.length, 1, 'The viewer must have a separately loadable module')
@@ -260,7 +282,7 @@ test('the embedded button follows the loaded UUID and sense, and a late import c
     assert.ok(dialog())
     assert.equal(images.length, 1)
     assert.equal(window.document.head.querySelector('link[rel="stylesheet"]'), null, 'Embedding must not import standalone page styles')
-    assert.equal(images[0].src, new URL('plant-view/spins/acacia/00.webp', dist).href, 'Use the widget origin, independent of the dictionary host')
+    assert.equal(images[0].src, new URL('plant-view/spins/acacia/00.webp?v=photo-1', dist).href, 'Use the widget origin, independent of the dictionary host')
     done = nextState()
     map.setAttribute('uuid', palmUuid)
     assert.equal(dialog(), null, 'Changing an attribute must close the current viewer immediately')

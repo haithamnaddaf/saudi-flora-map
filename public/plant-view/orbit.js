@@ -1,11 +1,10 @@
-// A single-mesh glTF viewer for the five illustrated plants. Coordinates are Y-up.
+// A single-mesh glTF viewer for the five plants. Coordinates are Y-up.
 const GL_FLOAT = 5126;
 const GL_UNSIGNED_SHORT = 5123;
 const GL_UNSIGNED_INT = 5125;
 const COMPONENT_SIZE = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
 const COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 const DEGREES = Math.PI / 180;
-// The initial orientation matches frame 00 of the photographic-style turntable.
 const START_YAW = 0;
 const START_PITCH = 10;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -314,7 +313,7 @@ function softwareRenderer(canvas, mesh) {
   } };
 }
 
-export function createOrbit(canvas, glbArrayBuffer) {
+export function createOrbit(canvas, glbArrayBuffer, initialPitch = START_PITCH) {
   let mesh = parseModel(glbArrayBuffer);
   const bounds = canopyBounds(mesh.positions);
   const stats = Object.freeze({ vertices: mesh.positions.count, triangles: mesh.indices.count / 3, bytes: glbArrayBuffer.byteLength });
@@ -328,20 +327,26 @@ export function createOrbit(canvas, glbArrayBuffer) {
     if (gl) gpu = upload(gl, modern, mesh);
   } catch { /* Some browsers expose a context but reject shader allocation. */ }
   if (!gpu) soft = softwareRenderer(canvas, mesh);
-  let yaw = START_YAW, pitch = START_PITCH, scale = 1;
+  const homePitch = clamp(initialPitch, -70, 82);
+  let yaw = START_YAW, pitch = homePitch, scale = 1;
   let panX = 0, panY = 0;
-  let frame = 0, disposed = false;
+  let frame = 0, refineTimer = 0, disposed = false;
   function position(x, y) {
     const range = Math.max(0, scale - 1);
     panX = range ? clamp(x, -range, range) : 0;
     panY = range ? clamp(y, -range, range) : 0;
   }
-  function draw() {
-    frame = 0;
+  function draw(settled) {
     if (disposed || (!gpu && !soft) || doc.hidden) return;
     const { width, height } = canvas.getBoundingClientRect();
     if (width < 1 || height < 1) return;
-    const dpr = Math.min(win.devicePixelRatio || 1, 1.5, soft ? 512/Math.max(width,height) : Infinity);
+    // Draw quickly during a gesture, then render one sharper frame once the camera
+    // rests. Bound both dimensions and pixel buffers even on large desktop screens.
+    const longest = Math.max(width,height);
+    const sideLimit = soft ? (settled ? 1280 : 672) : 2688;
+    const pixelLimit = soft ? (settled ? 920_000 : 380_000) : 3_000_000;
+    const screenDpr = Math.min(win.devicePixelRatio || 1, 1.75);
+    const dpr = Math.min(screenDpr, sideLimit / longest, Math.sqrt(pixelLimit / (width * height)));
     const w = Math.max(1, Math.round(width*dpr)), h = Math.max(1, Math.round(height*dpr));
     const sinPitch = Math.sin(pitch * DEGREES), cosPitch = Math.cos(pitch * DEGREES);
     let lo = Infinity, hi = -Infinity;
@@ -357,6 +362,9 @@ export function createOrbit(canvas, glbArrayBuffer) {
     const midY = (hi + lo) / 2;
     if (soft) {
       soft.draw(w,h,bounds.center,sinYaw,cosYaw,sinPitch,cosPitch,fit/aspect,fit,midY,panX,panY);
+      if (!settled && dpr < screenDpr - 0.01) {
+        refineTimer = win.setTimeout(() => { refineTimer = 0; draw(true); }, 170);
+      }
       return;
     }
     if (canvas.width !== w) canvas.width = w;
@@ -371,9 +379,14 @@ export function createOrbit(canvas, glbArrayBuffer) {
     gl.drawElements(gl.TRIANGLES, mesh.indices.count, gpu.indexType, gpu.indexOffset);
   }
   function schedule() {
-    if (!frame && !disposed && (gpu || soft) && !doc.hidden) frame = requestAnimationFrame(draw);
+    win.clearTimeout(refineTimer);
+    if (!frame && !disposed && (gpu || soft) && !doc.hidden) {
+      frame = requestAnimationFrame(() => { frame = 0; draw(false); });
+    }
   }
   function cancel() {
+    win.clearTimeout(refineTimer);
+    refineTimer = 0;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
   }
@@ -398,7 +411,7 @@ export function createOrbit(canvas, glbArrayBuffer) {
   if (!observer) win.addEventListener('resize', schedule);
   canvas.addEventListener('webglcontextlost', lost);
   doc.addEventListener('visibilitychange', visibility);
-  draw();
+  draw(false);
 
   return {
     stats,
@@ -425,7 +438,7 @@ export function createOrbit(canvas, glbArrayBuffer) {
       position(panX + dx, panY + dy);
       schedule();
     },
-    reset() { yaw = START_YAW; pitch = START_PITCH; scale = 1; panX = 0; panY = 0; schedule(); },
+    reset() { yaw = START_YAW; pitch = homePitch; scale = 1; panX = 0; panY = 0; schedule(); },
     dispose(releaseContext = false) {
       if (disposed) return;
       disposed = true;

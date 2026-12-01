@@ -4,20 +4,15 @@ const SVG_NS = 'http://www.w3.org/2000/svg'
 const OVERVIEW = [110, 0, 590, 500]
 const MAX_ZOOM = 32
 const LABEL_POSITIONS = { 'SA-09': [343.2, 453.7], 'SA-11': [313, 368] }
-// Inscribed label frames in the reference ADM1 projection: center, inner width/height,
-// optional reading angle. Jazan's offshore islands are excluded from its label frame.
-const REGION_LABEL_FRAMES = {
-  'SA-01': [418.5, 274.8, 128, 45], 'SA-02': [306.3, 323, 107, 23],
-  'SA-03': [271.2, 244.5, 69, 49], 'SA-04': [555, 322, 120, 50],
-  'SA-05': [359.3, 197.5, 55, 20], 'SA-06': [312.2, 151.7, 76, 39],
-  'SA-07': [202.2, 132.2, 82, 42], 'SA-08': [347.8, 99.5, 56, 33, 20],
-  'SA-09': [345.2, 447, 21, 9.8], 'SA-10': [426.3, 425.8, 81, 35],
-  'SA-11': [310.7, 367.9, 25, 10.6, -40], 'SA-12': [263.5, 78, 74, 30],
-  'SA-14': [353.2, 393.8, 60, 23],
+// Mainland anchor points in the reader's ADM1 projection. Neighbouring names
+// sit on separate rows in the country overview, including on narrow phones.
+const REGION_LABEL_ANCHORS = {
+  'SA-01': [420, 279], 'SA-02': [306.3, 323], 'SA-03': [271, 242],
+  'SA-04': [555, 322], 'SA-05': [359.3, 197.5], 'SA-06': [312, 161],
+  'SA-07': [201, 127], 'SA-08': [356, 92], 'SA-09': [346, 459],
+  'SA-10': [442, 426], 'SA-11': [314, 360], 'SA-12': [248, 57],
+  'SA-14': [352, 393],
 }
-const WRAPPED_NAMES = new Set(['المدينة المنورة', 'الحدود الشمالية'])
-const LABEL_EM = 100
-const LABEL_LINE = 104
 let instance = 0
 
 // Administrative drawing geometry only. Observation coordinates are never read.
@@ -37,26 +32,10 @@ function pathBounds(path) {
 }
 const intersects = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
 
-function regionLabelFrame(area, bounds) {
-  const saved = REGION_LABEL_FRAMES[area.id]
-  if (saved && saved[0] >= bounds[0] && saved[0] <= bounds[2] && saved[1] >= bounds[1] && saved[1] <= bounds[3]) return saved
-  return [...area.label, Math.max(1, bounds[2] - bounds[0]) / 2, Math.max(1, bounds[3] - bounds[1]) / 2]
-}
-
-// Measure ink, including Arabic dots and descenders. Font-wide line boxes would
-// make short names unnecessarily small in the two narrow southwestern regions.
-function labelInk(lines, context) {
-  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
-  lines.forEach((line, index) => {
-    const metrics = context?.measureText(line)
-    const width = metrics?.width || [...line].length * LABEL_EM * .55
-    const baseline = index * LABEL_LINE
-    left = Math.min(left, -(metrics?.actualBoundingBoxLeft ?? width / 2))
-    right = Math.max(right, metrics?.actualBoundingBoxRight ?? width / 2)
-    top = Math.min(top, baseline - (metrics?.actualBoundingBoxAscent ?? LABEL_EM * .8))
-    bottom = Math.max(bottom, baseline + (metrics?.actualBoundingBoxDescent ?? LABEL_EM * .25))
-  })
-  return { left, right, top, bottom }
+function regionLabelAnchor(area, bounds) {
+  const anchor = REGION_LABEL_ANCHORS[area.id]
+  if (bounds && anchor && anchor[0] >= bounds[0] && anchor[0] <= bounds[2] && anchor[1] >= bounds[1] && anchor[1] <= bounds[3]) return anchor
+  return area.label
 }
 
 
@@ -102,8 +81,6 @@ export function mountMap(container, areas, callbacks = {}, { editorView = false 
   let documented = new Set(), selected = null, hovered = null, focused = null, destroyed = false, view = [...OVERVIEW]
   let pointerFocus = null, zoomAnchor = null
   let regionalValues = new Map()
-  const context = !editorView && window.CanvasRenderingContext2D ? document.createElement('canvas').getContext('2d') : null
-  const inkByName = new Map()
   const viewport = () => [view[0], view[1], view[0] + view[2], view[1] + view[3]]
   const visible = (x, y) => x >= view[0] && x <= view[0] + view[2] && y >= view[1] && y <= view[1] + view[3]
   const token = (name, fallback) => parseFloat(window.getComputedStyle(map).getPropertyValue(name)) || fallback
@@ -142,24 +119,20 @@ export function mountMap(container, areas, callbacks = {}, { editorView = false 
     const path = svg(document, 'path', { class: 'flora-map-area flora-map-' + level, 'data-area': area.id, 'data-level': level, d: area.path, 'fill-rule': 'evenodd', role: 'img', tabindex: '-1' })
     path.setAttribute(level === 'region' ? 'data-region' : 'data-governorate', area.id)
     const bounds = pathBounds(area.path)
-    const frame = !editorView && bounds ? regionLabelFrame(area, bounds) : null
-    const [x, y] = frame || (level === 'region' && LABEL_POSITIONS[area.id]) || area.label
+    const [x, y] = editorView
+      ? (level === 'region' && LABEL_POSITIONS[area.id]) || area.label
+      : regionLabelAnchor(area, bounds)
     const label = svg(document, 'text', {
-      class: 'flora-map-label', x, y, 'text-anchor': 'middle', 'dominant-baseline': editorView ? 'middle' : 'alphabetic',
-    })
-    const lines = !editorView && WRAPPED_NAMES.has(area.name) ? area.name.split(' ') : [area.name]
-    if (lines.length > 1) {
-      lines.forEach((line, index) => label.append(svg(document, 'tspan', { x }, line + (index ? '' : ' '))))
-    } else label.textContent = area.name
+      class: 'flora-map-label', x, y, 'text-anchor': 'middle', 'dominant-baseline': 'middle',
+    }, editorView ? area.name : presentAreaName(area))
     if (editorView) labels.append(label)
     else {
       const slot = svg(document, 'g', { class: 'flora-region-label-slot' })
       label.setAttribute('data-region-label', area.id)
-      if (frame?.[4]) label.setAttribute('transform', 'rotate(' + [frame[4], x, y].join(' ') + ')')
       slot.append(label); labels.append(slot)
     }
     ;(level === 'region' ? regions : governorates).append(path)
-    const entry = { area, level, path, label, lines, frame, x, y, bounds }
+    const entry = { area, level, path, label, x, y, bounds }
     if (!editorView) listen(path, 'pointerdown', () => { pointerFocus = area.id })
     listen(path, 'pointerenter', event => {
       if (!canInteract(area.id) || event.pointerType === 'touch') return
@@ -257,25 +230,11 @@ export function mountMap(container, areas, callbacks = {}, { editorView = false 
     if (!editorView) {
       // SVG coordinates scale with the camera; the lift keeps a constant screen distance.
       map.style.setProperty('--flora-relief-distance', gap + 'px')
-      const fontLimit = token('--uds-text-md-size', 16) / ratio
-      if (context) {
-        context.font = '600 ' + LABEL_EM + 'px ' + window.getComputedStyle(map).fontFamily
-        context.direction = 'rtl'; context.textAlign = 'center'
-      }
-      for (const entry of nodes.values()) {
-        if (!entry.frame) continue
-        const { area, frame, label, lines, x, y } = entry
-        if (!inkByName.has(area.name)) inkByName.set(area.name, labelInk(lines, context))
-        const ink = inkByName.get(area.name)
-        const unit = Math.min(fontLimit / LABEL_EM, frame[2] / Math.max(1, ink.right - ink.left), frame[3] / Math.max(1, ink.bottom - ink.top))
-        const center = x - (ink.left + ink.right) * unit / 2
-        const baseline = y - (ink.top + ink.bottom) * unit / 2
-        label.setAttribute('font-size', String(unit * LABEL_EM))
-        label.setAttribute('x', center); label.setAttribute('y', baseline)
-        Array.from(label.children).forEach((line, index) => {
-          line.setAttribute('x', center); line.setAttribute('y', baseline + index * LABEL_LINE * unit)
-        })
-      }
+      // The same size applies to all names, including when a label crosses a border.
+      // Clamp the projected size to the design system's legible screen-size range.
+      const fontPixels = Math.min(token('--uds-text-md-size', 16),
+        Math.max(token('--uds-text-xs-size', 12), token('--uds-text-sm-size', 14) * ratio))
+      for (const { label } of nodes.values()) label.setAttribute('font-size', fontPixels / ratio)
       return
     }
     const fontPixels = token('--uds-text-sm-size', 14), font = fontPixels / ratio
@@ -321,9 +280,7 @@ export function mountMap(container, areas, callbacks = {}, { editorView = false 
   const resize = () => { layout(); if (!destroyed) callbacks.onViewChange?.(viewState()) }
   const observer = window.ResizeObserver ? new window.ResizeObserver(resize) : null
   if (observer) observer.observe(map); else listen(window, 'resize', resize)
-  const refreshFonts = () => { if (!destroyed) { widths.clear(); inkByName.clear(); layout() } }
-  document.fonts?.ready.then(refreshFonts)
-  if (!editorView && document.fonts?.addEventListener) listen(document.fonts, 'loadingdone', refreshFonts)
+  if (editorView) document.fonts?.ready.then(() => { if (!destroyed) { widths.clear(); layout() } })
   const api = {
     update(next = {}) {
       if (destroyed) return

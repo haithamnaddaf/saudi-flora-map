@@ -53,9 +53,9 @@
   stroke:var(--flora-band-outline); stroke-width:calc(var(--uds-space-xxs) / 2);
 }
 .flora-reader-map .flora-map-label {
-  fill:var(--uds-color-neutral-950); stroke:none; font-weight:600; pointer-events:none;
+  fill:var(--uds-color-neutral-950); stroke:var(--uds-color-white); font-weight:600; pointer-events:none;
 }
-.flora-reader-map .flora-region-label-slot[data-band="high"] .flora-map-label { fill:var(--uds-color-white); }
+.flora-reader-map .flora-region-label-slot[data-band="high"] .flora-map-label { fill:var(--uds-color-white); stroke:var(--uds-color-neutral-950); }
 .flora-map-relief { pointer-events:none; }
 .flora-map-relief path { vector-effect:non-scaling-stroke; stroke-linejoin:round; }
 .flora-relief-edge {
@@ -87,6 +87,6 @@
   .flora-reader-map .flora-map-region[data-band="regional"] { stroke:Highlight; }
   .flora-reader-map .flora-relief-face,.flora-reader-map .flora-map-relief[data-band] .flora-relief-face { fill:Canvas; stroke:Highlight; }
   .flora-reader-map .flora-relief-edge { fill:Highlight; stroke:Highlight; filter:none; }
-  .flora-reader-map .flora-region-label-slot[data-band] .flora-map-label { fill:CanvasText; }
+  .flora-reader-map .flora-region-label-slot[data-band] .flora-map-label { fill:CanvasText; stroke:Canvas; }
   .flora-reader-map .flora-map-area:focus-visible { stroke:Highlight; }
 }
