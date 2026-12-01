@@ -1,0 +1,92 @@
+/* Administrative geometry shares the host's audited design tokens. */
+.flora-regions-map { display:block; inline-size:100%; block-size:auto; overflow:hidden; font-family:var(--uds-font-family); color:var(--uds-color-primary-950); background:var(--uds-color-neutral-25); border-radius:var(--uds-radius-3xl); isolation:isolate; }
+.flora-map-area { stroke-linejoin:round; vector-effect:non-scaling-stroke; paint-order:fill stroke; transition:fill 180ms ease,stroke 180ms ease; }
+.flora-map-region { fill:var(--uds-color-white); stroke:var(--uds-color-neutral-500); stroke-width:calc(var(--uds-space-xxs) / 2); }
+.flora-map-governorate { fill:none; stroke:var(--uds-color-neutral-300); stroke-width:calc(var(--uds-space-xxs) / 4); pointer-events:none; }
+.flora-map-area.is-documented { cursor:pointer; pointer-events:auto; stroke:var(--uds-color-primary-800); stroke-width:calc(var(--uds-space-xxs) / 2); }
+.flora-map-governorate.is-documented { fill:var(--uds-color-primary-700); }
+.flora-map-governorate.is-documented:is(.is-hovered,.is-focused,.is-selected) { fill:var(--uds-color-primary-800); }
+.flora-pattern-background { fill:var(--uds-color-primary-50); }
+.flora-pattern-line { stroke:var(--uds-color-primary-500); stroke-width:calc(var(--uds-space-xxs) / 2); }
+.flora-map-area:focus { outline:none; }
+.flora-map-outline { pointer-events:none; opacity:0; transition:opacity 180ms ease; }
+.flora-map-outline.is-visible { opacity:1; }
+.flora-map-outline path { fill:none; vector-effect:non-scaling-stroke; stroke-linecap:round; stroke-linejoin:round; }
+.flora-map-outline-halo { stroke:var(--uds-color-white); stroke-width:var(--uds-space-sm); }
+.flora-map-outline-stroke { stroke:var(--uds-color-primary-950); stroke-width:var(--uds-space-xxs); }
+.flora-map-labels { pointer-events:none; }
+.flora-map-label { fill:var(--uds-color-neutral-700); font-weight:500; direction:rtl; user-select:none; paint-order:stroke fill; stroke:var(--uds-color-white); stroke-width:var(--uds-space-xxs); stroke-linejoin:round; vector-effect:non-scaling-stroke; }
+.flora-map-label.is-documented { fill:var(--uds-color-primary-950); font-weight:600; }
+.flora-map-label.is-governorate.is-documented { fill:var(--uds-color-white); stroke:var(--uds-color-primary-800); }
+@media(prefers-reduced-motion:reduce) { .flora-map-area,.flora-map-outline { transition:none; } }
+@media(forced-colors:active) {
+  .flora-map-region { fill:Canvas; stroke:CanvasText; }
+  .flora-map-governorate { stroke:GrayText; }
+  .flora-map-governorate.is-documented { fill:Highlight; stroke:CanvasText; }
+  .flora-pattern-background { fill:Canvas; } .flora-pattern-line { stroke:CanvasText; }
+  .flora-map-label { fill:CanvasText; stroke:Canvas; }
+  .flora-map-label.is-governorate.is-documented { fill:HighlightText; stroke:Highlight; }
+  .flora-map-outline-halo { stroke:Canvas; } .flora-map-outline-stroke { stroke:CanvasText; }
+}
+
+/* The reader legend and each geographic shape use the same fills. */
+:host, .flora-reader-map {
+  --flora-band-none:var(--uds-color-white);
+  --flora-band-regional:color-mix(in srgb, var(--uds-color-lavendar-500) 12%, var(--uds-color-white));
+  --flora-band-low:color-mix(in srgb, var(--uds-color-lavendar-500) 27%, var(--uds-color-white));
+  --flora-band-medium:color-mix(in srgb, var(--uds-color-lavendar-500) 67%, var(--uds-color-white));
+  --flora-band-high:color-mix(in srgb, var(--uds-color-lavendar-500) 85%, var(--uds-color-neutral-950));
+  --flora-band-outline:var(--uds-color-lavendar-500);
+}
+.flora-reader-map [data-band="none"] { --flora-face:var(--flora-band-none); }
+.flora-reader-map [data-band="regional"] { --flora-face:var(--flora-band-regional); }
+.flora-reader-map [data-band="low"] { --flora-face:var(--flora-band-low); }
+.flora-reader-map [data-band="medium"] { --flora-face:var(--flora-band-medium); }
+.flora-reader-map [data-band="high"] { --flora-face:var(--flora-band-high); }
+.flora-reader-map .flora-map-region {
+  fill:var(--flora-face,var(--flora-band-none)); stroke:var(--uds-color-neutral-500);
+  stroke-width:calc(var(--uds-space-xxs) / 2); transition:none;
+}
+.flora-reader-map .flora-map-region[role="button"] { cursor:pointer; }
+.flora-reader-map .flora-map-region[data-band="regional"],
+.flora-reader-map .flora-map-relief[data-band="regional"] .flora-relief-face {
+  stroke:var(--flora-band-outline); stroke-width:calc(var(--uds-space-xxs) / 2);
+}
+.flora-reader-map .flora-map-label {
+  fill:var(--uds-color-neutral-950); stroke:none; font-weight:600; pointer-events:none;
+}
+.flora-reader-map .flora-region-label-slot[data-band="high"] .flora-map-label { fill:var(--uds-color-white); }
+.flora-map-relief { pointer-events:none; }
+.flora-map-relief path { vector-effect:non-scaling-stroke; stroke-linejoin:round; }
+.flora-relief-edge {
+  fill:var(--uds-color-neutral-600); stroke:var(--uds-color-neutral-600);
+  stroke-width:calc(var(--uds-space-xxs) / 2);
+  filter:drop-shadow(0 var(--flora-relief-distance) var(--flora-relief-distance) color-mix(in srgb, var(--uds-color-neutral-950) 32%, transparent));
+}
+.flora-relief-face {
+  fill:var(--flora-face); stroke:var(--uds-color-white); stroke-width:var(--uds-space-xxs);
+}
+.flora-relief-face, .flora-region-label-slot.is-lifted {
+  transform:translateY(calc(-1 * var(--flora-relief-distance)));
+  animation:flora-relief-rise 175ms cubic-bezier(.2,.7,.26,1) both;
+}
+.flora-reader-map .flora-map-area:focus-visible {
+  outline:none; stroke:var(--uds-color-neutral-950); stroke-width:var(--uds-space-xs);
+}
+@keyframes flora-relief-rise {
+  from { transform:translateY(0); }
+  to { transform:translateY(calc(-1 * var(--flora-relief-distance))); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .flora-relief-face,.flora-region-label-slot.is-lifted { animation:none; transform:none; }
+  .flora-relief-edge { filter:none; }
+}
+@media (forced-colors:active) {
+  .flora-reader-map .flora-map-region { fill:Canvas; stroke:GrayText; }
+  .flora-reader-map .flora-map-region.is-documented { stroke:CanvasText; }
+  .flora-reader-map .flora-map-region[data-band="regional"] { stroke:Highlight; }
+  .flora-reader-map .flora-relief-face,.flora-reader-map .flora-map-relief[data-band] .flora-relief-face { fill:Canvas; stroke:Highlight; }
+  .flora-reader-map .flora-relief-edge { fill:Highlight; stroke:Highlight; filter:none; }
+  .flora-reader-map .flora-region-label-slot[data-band] .flora-map-label { fill:CanvasText; }
+  .flora-reader-map .flora-map-area:focus-visible { stroke:Highlight; }
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#104631">
+  <meta name="description" content="خريطة المواضع الموثقة للنبات داخل المملكة العربية السعودية.">
+  <title>خريطة نباتات السعودية</title>
+  <link rel="icon" href="./favicon.svg">
+  <script type="module" src="./src/reader-app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#plant-map">انتقل إلى الخريطة</a>
+  <main class="preview-shell">
+    <div class="preview-toolbar" aria-label="اختيار النبات">
+      <span class="preview-label"><img src="./favicon.svg" alt="" width="32" height="32">خريطة نباتات السعودية</span>
+      <div class="preview-actions"><button id="choose" type="button">اختيار نبات</button></div>
+    </div>
+    <div class="preview-map">
+      <saudi-flora-map id="plant-map">
+        <div id="map-attribution" slot="map-attribution" class="map-attribution" hidden>
+          <button id="attribution-toggle" type="button" aria-label="إسناد الحدود الجغرافية" aria-controls="attribution-text" aria-expanded="false"><span aria-hidden="true" dir="ltr">ⓘ</span></button>
+          <p id="attribution-text" hidden>
+            الحدود الجغرافية من <a href="https://www.geoboundaries.org/" dir="ltr">geoBoundaries</a>
+            · © <a href="https://www.openstreetmap.org/copyright">مساهمو <bdi>OpenStreetMap</bdi></a>
+          </p>
+        </div>
+      </saudi-flora-map>
+    </div>
+    <p id="examples" class="examples">جرّب الخريطة:
+      <button type="button" data-uuid="2e616c6d-d044-4ef3-981c-99b358724605" data-metric="trees">نخيل التمر</button>
+      <button type="button" data-uuid="75778c46-c2eb-433b-9880-54a755d54042">الأكاسيا الشائكة</button>
+      <button type="button" data-uuid="f009a176-94e3-4387-b682-0f416bf31afd">الأراكة</button>
+      <button type="button" data-uuid="c1c50e15-45ff-42ba-8973-3d4a74aa0724">العرعر</button>
+      <button type="button" data-uuid="bcd2ef39-7f1c-457d-8aa2-ce422c96f17d">مانجروف أبيض</button>
+    </p>
+    <noscript><p>فعّل JavaScript لعرض خريطة النبات.</p></noscript>
+  </main>
+  <dialog id="picker" role="dialog" aria-labelledby="picker-title" aria-modal="true" data-uds-component="modal">
+    <div class="dialog-head"><h1 id="picker-title">اختيار النبات</h1><button id="close-picker" type="button">إغلاق</button></div>
+    <form id="search" role="search" aria-label="البحث في النباتات" data-uds-component="search-box">
+      <label for="query">اسم النبات العربي أو العلمي، أو UUID</label>
+      <div class="search-row"><input id="query" type="search" autocomplete="off" aria-describedby="search-help search-count"><button type="submit">بحث</button></div>
+      <p id="search-help">يساعدك الاسم العلمي على التمييز بين النباتات المتشابهة أسماؤها.</p>
+    </form>
+    <p id="search-count" role="status"></p>
+    <ul id="matches" data-uds-component="list"></ul>
+  </dialog>
+</body>
+</html>

@@ -11,7 +11,7 @@ const ARAK = 'f009a176-94e3-4387-b682-0f416bf31afd'
 const JUNIPER = 'c1c50e15-45ff-42ba-8973-3d4a74aa0724'
 const TALH = 'c120f1d4-0878-4d01-9757-07422c6b9459'
 const HELD = '6574cd14-d824-4862-8a29-2ae880461085'
-const script = (await readFile(new URL('../dist/assets/flora-map.js', import.meta.url), 'utf8'))
+const script = (await readFile(new URL('../dist-editor/assets/flora-map.js', import.meta.url), 'utf8'))
   .replaceAll('import.meta.url', '"https://maps.test/assets/flora-map.js"')
   .replace(/export\{[^}]+\};?\s*$/, '')
 const json = async file => JSON.parse(await readFile(new URL('../public/data/' + file, import.meta.url), 'utf8'))
