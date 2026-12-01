@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import photoReferences from './docs/plant-viewer-provenance.json' with { type: 'json' }
 import { withSaudiRegions } from './scripts/with-saudi-regions.mjs'
 import { plantViews } from './reader/src/plant-views.js'
 
@@ -12,9 +13,10 @@ const referenceFiles = {
   'BOUNDARIES.txt': 'public/data/SAUDI-REGIONS.txt',
   'OFL.txt': 'node_modules/@fontsource/ibm-plex-sans-arabic/LICENSE'
 }
-const viewFiles = ['orbit.js']
-for (const { slug } of plantViews.values()) {
-  viewFiles.push('models/' + slug + '.glb')
+const viewFiles = ['orbit.js', ...Array.from(plantViews.values(), ({ slug }) => 'models/' + slug + '.glb')]
+// Keep the already-published photographs at their original URLs.
+for (const { slug, featuredDelivery } of photoReferences.plants) {
+  if (!featuredDelivery) continue
   for (let frame = 0; frame < 24; frame++) {
     const name = 'spins/' + slug + '/' + String(frame).padStart(2, '0')
     viewFiles.push(name + '.webp', name + '.jpg')

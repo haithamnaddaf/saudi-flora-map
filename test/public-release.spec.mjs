@@ -17,6 +17,7 @@ const pilot = new Map([
   ['bcd2ef39-7f1c-457d-8aa2-ce422c96f17d', ['mangrove', 'Avicennia marina']],
   ['c3437b95-de08-4c35-bdcd-2429b81d3746', ['adenium', 'Adenium obesum']],
   ['0eb38a71-2f5a-494d-890b-2a38b2d95014', ['lavender', 'Lavandula dentata']],
+  ['a29bd48b-4cab-4ac9-851d-ef702fb3bdd9', ['prickly-pear', 'Opuntia ficus-indica']],
 ])
 const indexUrl = 'https://reader.example/'
 const atlasFilename = /^public-atlas-[a-f0-9]{16}\.json$/
@@ -43,7 +44,7 @@ before(async () => {
   index = await readFile(new URL('index.html', dist), 'utf8')
 })
 
-test('the reader build contains only the page, checked aggregate, reader assets, five plant views and attribution', async () => {
+test('the reader build contains only the page, checked aggregate, reader assets, registered plant views and attribution', async () => {
   const entries = await readdir(dist, {withFileTypes: true})
   assert.deepEqual(entries.map(entry => entry.name).sort(), ['BOUNDARIES.txt', 'OFL.txt', 'assets', 'favicon.svg', 'index.html', 'plant-view'])
   assert.ok(entries.every(entry => ['assets', 'plant-view'].includes(entry.name) ? entry.isDirectory() : entry.isFile()))
@@ -89,7 +90,7 @@ test('the reader build contains only the page, checked aggregate, reader assets,
   }
 })
 
-test('only the audited five UUIDs have a view, and their public media exactly match their source files', async () => {
+test('only the audited UUIDs have a view, and their public media exactly match their source files', async () => {
   assert.deepEqual([...plantViews.keys()].sort(), [...pilot.keys()].sort())
   const viewDir = new URL('plant-view/', dist)
   const originals = new URL('public/plant-view/', projectRoot)
@@ -100,8 +101,10 @@ test('only the audited five UUIDs have a view, and their public media exactly ma
     assert.equal(row.scientificName, scientificName)
     assert.ok(Object.keys(row.coverage).length > 0, 'Pilot entry has no map: ' + uuid)
     assert.equal(plantViews.get(uuid).slug, slug)
-    expectedPaths.push('spins/' + slug + '/')
     files.push('models/' + slug + '.glb')
+  }
+  for (const slug of ['palm', 'acacia', 'mangrove', 'adenium', 'lavender']) {
+    expectedPaths.push('spins/' + slug + '/')
     for (let frame = 0; frame < 24; frame++) {
       const path = 'spins/' + slug + '/' + String(frame).padStart(2, '0')
       files.push(path + '.webp', path + '.jpg')
@@ -137,6 +140,7 @@ test('only the audited five UUIDs have a view, and their public media exactly ma
       assert.equal(bytes.readUInt32LE(8), bytes.length)
       const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
       assert.ok(gltf.meshes.length > 0)
+      assert.ok(bytes.length <= 2_000_000, 'Model exceeds the mobile size budget: ' + file)
       assert.ok([...gltf.buffers, ...(gltf.images || [])].every(item => item.uri === undefined), 'External model dependency: ' + file)
     }
   }
@@ -145,11 +149,13 @@ test('only the audited five UUIDs have a view, and their public media exactly ma
 test('archived photographic assets retain their dictionary provenance and previous public URLs', async () => {
   const provenance = await json('docs/plant-viewer-provenance.json', projectRoot)
   assert.equal(provenance.revision, 'photo-1')
-  assert.deepEqual(provenance.plants.map(p => p.gallery.length), [4, 2, 4, 4, 3])
+  assert.deepEqual(provenance.plants.map(p => p.gallery.length), [4, 2, 4, 4, 3, 4])
+  assert.deepEqual(provenance.plants.filter(p => p.featuredDelivery).map(p => p.slug), ['palm', 'acacia', 'mangrove', 'adenium', 'lavender'])
   for (const plant of provenance.plants) {
     assert.equal(plantViews.get(plant.uuid).slug, plant.slug)
     assert.equal(plant.featuredImage, plant.gallery[0].url)
     if (plant.slug === 'mangrove') assert.match(plant.featuredImageNote, /مولّدة بالذكاء الاصطناعي/)
+    if (!plant.featuredDelivery) continue
     for (const format of ['webp', 'jpg']) {
       const seen = new Set()
       for (let i = 0; i < 24; i++) {
@@ -276,7 +282,7 @@ test('the embedded button follows the loaded UUID and sense, and a late import c
       await select(uuid, plant.senseId, 'ready')
       assert.equal(trigger.hidden, false)
     }
-    assert.equal(images.length, 0, 'Selecting all five plants must not start fetching frames')
+    assert.equal(images.length, 0, 'Selecting any of the registered plants must not start fetching frames')
     assert.deepEqual(modelRequests, [], 'Map selection must not fetch 3D assets')
     const empty = atlas.plants.find(row => !Object.keys(row.coverage).length)
     await select(empty.uuid, null, 'empty')

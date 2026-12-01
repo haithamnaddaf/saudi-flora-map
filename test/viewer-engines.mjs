@@ -17,6 +17,7 @@ const plants = [
   ['mangrove', 'bcd2ef39-7f1c-457d-8aa2-ce422c96f17d'],
   ['adenium', 'c3437b95-de08-4c35-bdcd-2429b81d3746'],
   ['lavender', '0eb38a71-2f5a-494d-890b-2a38b2d95014'],
+  ['prickly-pear', 'a29bd48b-4cab-4ac9-851d-ef702fb3bdd9'],
 ]
 const juniper = 'c1c50e15-45ff-42ba-8973-3d4a74aa0724'
 const profiles = [{ name: 'desktop', viewport: { width: 1280, height: 800 } }]
@@ -161,7 +162,7 @@ for (const profile of profiles) {
         assert.equal(new Set(labels.map(label => label.size)).size, 1)
         assert.ok(labels.every(label => label.horizontal && /^(منطقة |المنطقة الشرقية$)/.test(label.text)))
         assert.ok(labels.some(label => label.text === 'منطقة الحدود الشمالية'))
-        const selected = slug === 'palm' || slug === 'adenium'
+        const selected = ['palm', 'adenium', 'prickly-pear'].includes(slug)
         const stem = join(evidence, profile.name + '-' + slug)
         if (slug === 'palm') await widget.screenshot({ path:stem + '-map.png', scale:'css' })
         const { trigger, dialog, frame, stage, action } = await controlsFor(widget, activate)
