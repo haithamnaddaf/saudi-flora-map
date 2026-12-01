@@ -1,0 +1,52 @@
+name: Flora viewer browser checks
+
+on:
+  push:
+    branches:
+      - feature/uuid-map-sources
+    paths:
+      - '.github/workflows/flora-viewer-browsers.yml'
+      - 'test/viewer-engines.mjs'
+      - 'reader/**'
+      - 'public/plant-view/**'
+      - '.design-system/**'
+      - 'vite.config.js'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: ${{ matrix.browser }} · desktop and responsive layouts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit, msedge]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Install the selected browser and its Linux dependencies
+        run: npx --no-install playwright install --with-deps ${{ matrix.browser }}
+      - name: Exercise the locally served public reader
+        run: node test/viewer-engines.mjs ${{ matrix.browser }}
+      - name: Retain first-view and zoom screenshots for palm and adenium
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: flora-viewer-${{ matrix.browser }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/flora-viewer-evidence/${{ matrix.browser }}/*-first.png
+            ${{ runner.temp }}/flora-viewer-evidence/${{ matrix.browser }}/*-zoom.png
+          if-no-files-found: warn
+          retention-days: 3

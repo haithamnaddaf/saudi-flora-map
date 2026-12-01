@@ -1,3 +1,5 @@
+import { openLegacyModal } from './legacy-modal.js'
+
 export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', editorPreview = false}) {
   const el = id => document.getElementById(id)
   const map = el('plant-map')
@@ -6,6 +8,15 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
   const number = value => new Intl.NumberFormat('ar-SA-u-nu-arab').format(value)
   let catalog
   let searchSequence = 0
+  let releasePicker = null
+
+  function closePicker() {
+    if (releasePicker) {
+      releasePicker()
+      releasePicker = null
+      ++searchSequence
+    } else if (dialog.open) dialog.close()
+  }
 
   function readContext() {
     const params = new URLSearchParams(location.search)
@@ -28,7 +39,7 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
     history.replaceState(null, '', url)
     map.setPlant(uuid, null, metric)
     el('examples').hidden = true
-    if (dialog.open) dialog.close()
+    closePicker()
   }
 
   function showMatches() {
@@ -37,7 +48,9 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
     const matches = catalog.plants.filter(plant => normalise(plant.name + ' ' + plant.scientificName + ' ' + plant.uuid).includes(q))
     el('search-count').textContent = matches.length ? number(matches.length) + ' نتائج' + (matches.length > 30 ? '؛ تظهر أول ٣٠ نتيجة. أضف جزءًا من الاسم لتضييق البحث.' : '')
       : 'لم نجد نباتًا مطابقًا. جرّب جزءًا من الاسم العربي أو العلمي.'
-    el('matches').replaceChildren(...matches.slice(0, 30).map(plant => {
+    const list = el('matches')
+    list.textContent = ''
+    list.append(...matches.slice(0, 30).map(plant => {
       const li = document.createElement('li')
       const button = document.createElement('button')
       button.type = 'button'
@@ -58,20 +71,22 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
   }
 
   el('choose').addEventListener('click', async () => {
-    dialog.showModal()
+    if (releasePicker || dialog.open) return
+    if (typeof dialog.showModal === 'function') dialog.showModal()
+    else releasePicker = openLegacyModal(dialog, el('choose'), el('query'), closePicker)
     el('query').value = ''
     el('query').focus()
-    el('matches').replaceChildren()
+    el('matches').textContent = ''
     el('search-count').textContent = 'جارٍ تحميل دليل النباتات…'
     const request = ++searchSequence
     try {
-      catalog ||= await loadCatalog()
+      if (!catalog) catalog = await loadCatalog()
       if (request === searchSequence) showMatches()
     } catch {
       if (request === searchSequence) el('search-count').textContent = 'تعذر تحميل دليل النباتات. أغلق النافذة ثم افتحها للمحاولة مجددًا.'
     }
   })
-  el('close-picker').addEventListener('click', () => dialog.close())
+  el('close-picker').addEventListener('click', closePicker)
   dialog.addEventListener('close', () => ++searchSequence)
   el('query').addEventListener('input', showMatches)
   el('search').addEventListener('submit', event => {

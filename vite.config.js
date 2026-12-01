@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { plantViews } from './reader/src/plant-views.js'
 
 const root = import.meta.dirname
 const publicAtlasModule = 'virtual:flora-public-atlas'
@@ -9,6 +10,14 @@ const referenceFiles = {
   'favicon.svg': 'public/favicon.svg',
   'BOUNDARIES.txt': 'public/data/BOUNDARIES.txt',
   'OFL.txt': 'node_modules/@fontsource/ibm-plex-sans-arabic/LICENSE'
+}
+const viewFiles = ['orbit.js']
+for (const { slug } of plantViews.values()) {
+  viewFiles.push('models/' + slug + '.glb')
+  for (let frame = 0; frame < 24; frame++) {
+    const name = 'spins/' + slug + '/' + String(frame).padStart(2, '0')
+    viewFiles.push(name + '.webp', name + '.jpg')
+  }
 }
 
 function publicReaderAssets() {
@@ -22,6 +31,10 @@ function publicReaderAssets() {
       this.emitFile({ type: 'asset', fileName: 'assets/' + atlasFilename, source: contents })
       for (const [fileName, file] of Object.entries(referenceFiles)) {
         this.emitFile({ type: 'asset', fileName, source: await readFile(resolve(root, file)) })
+      }
+      for (const path of viewFiles) {
+        const fileName = 'plant-view/' + path
+        this.emitFile({ type: 'asset', fileName, source: await readFile(resolve(root, 'public', fileName)) })
       }
     },
     resolveId(id) {
@@ -47,6 +60,7 @@ export default defineConfig({
   publicDir: false,
   plugins: [publicReaderAssets()],
   build: {
+    target: ['es2020', 'safari13.1', 'ios13.4', 'chrome80', 'firefox79', 'edge80'],
     outDir: resolve(root, 'dist'),
     emptyOutDir: true,
     assetsInlineLimit: 0,

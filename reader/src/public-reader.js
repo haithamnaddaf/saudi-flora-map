@@ -1,10 +1,15 @@
 import { mountMap } from './map.js'
 import { loadPublicAtlas } from './public-atlas-client.js'
+import { plantViews } from './plant-views.js'
+import { openLegacyModal } from './legacy-modal.js'
 import { regionCoverageValue } from './regional-coverage.js'
 import {
   installMapFonts, mapStyleText, mapHeadingContent, mapNavigation,
   readerMetricChoice, readerLegend, palmMetricLabel, withPalmCounts, displayReaderMetric, displayRegionDetail
 } from './reader-ui.js'
+
+// Resolve against the installed widget module even when the dictionary has another origin.
+const plantViewDirectory = '../plant-view/'
 
 export class SaudiFloraMap extends HTMLElement {
   static observedAttributes = ['uuid', 'sense-id']
@@ -19,7 +24,19 @@ export class SaudiFloraMap extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>${mapStyleText}</style>
       <section class="flora-widget no-map reader-view" lang="ar" dir="rtl" aria-label="انتشار النبات">
-        <header class="map-heading" hidden>${mapHeadingContent}${readerMetricChoice()}</header>
+        <header class="map-heading" hidden>
+          ${mapHeadingContent}
+          <div class="map-heading-actions" hidden>
+            <button type="button" class="plant-view-trigger" aria-haspopup="dialog" data-uds-component="button" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M18.7 7.7C17 6.8 14.6 6.2 12 6.2c-5.2 0-9.4 2.1-9.4 4.8 0 2.3 3.3 4.2 7.7 4.7m7.9-8.3-1.1-3m1.1 3-3.1 1.1M21.3 10c.2.3.3.7.3 1 0 2.4-3.4 4.3-7.8 4.7m1.5-2.4-2.3 2.5 2.5 2.3"/>
+              </svg>
+              <span>استعرض النبات <bdi dir="ltr">٣٦٠°</bdi></span>
+            </button>
+            ${readerMetricChoice()}
+          </div>
+        </header>
+        <p class="plant-view-status" role="status"></p>
         <p class="map-status" role="status" aria-live="polite"></p>
         <div class="empty-state" hidden><p></p><button type="button" class="retry" hidden>إعادة المحاولة</button></div>
         <div class="map-stage" hidden>
@@ -31,6 +48,7 @@ export class SaudiFloraMap extends HTMLElement {
       </section>`
 
     this.$('.retry').addEventListener('click', () => this.refresh())
+    this.$('.plant-view-trigger').addEventListener('click', () => this.openPlantView())
     this.$('.zoom-in').addEventListener('click', () => this.map?.zoomIn())
     this.$('.zoom-out').addEventListener('click', () => this.map?.zoomOut())
     this.$('.reset-map').addEventListener('click', () => this.map?.reset())
@@ -65,6 +83,7 @@ export class SaudiFloraMap extends HTMLElement {
 
   disconnectedCallback() {
     ++this.sequence
+    this.dismissPlantView()
     this.map?.destroy()
     this.map = null
   }
@@ -78,6 +97,7 @@ export class SaudiFloraMap extends HTMLElement {
   scheduleRefresh() {
     if (!this.isConnected || this.queued) return
     ++this.sequence
+    this.dismissPlantView()
     this.queued = true
     queueMicrotask(() => {
       this.queued = false
@@ -99,10 +119,55 @@ export class SaudiFloraMap extends HTMLElement {
     this.$('#flora-heading').textContent = this.plant?.name || 'خريطة النبات'
     this.$('.scientific').textContent = ready ? this.plant.scientificName : ''
     this.$('.metric-choice').hidden = !ready || !this.census
+    const hasView = ready && plantViews.has(this.plant.uuid)
+    this.$('.map-heading-actions').hidden = !ready || (!hasView && !this.census)
+    if (ready) this.$('.plant-view-trigger').hidden = !hasView
+    else this.dismissPlantView()
     this.$('.map-status').textContent = message
     this.$('.empty-state p').textContent = message
     this.$('.empty-state').hidden = ready
     this.$('.retry').hidden = state !== 'error'
+  }
+
+  dismissPlantView() {
+    const trigger = this.$('.plant-view-trigger')
+    trigger.hidden = true
+    trigger.removeAttribute('aria-busy')
+    trigger.removeAttribute('aria-disabled')
+    this.$('.plant-view-status').textContent = ''
+    this.viewer?.close()
+    this.viewer = null
+  }
+
+  async openPlantView() {
+    const trigger = this.$('.plant-view-trigger')
+    const view = plantViews.get(this.plant?.uuid)
+    if (!this.isConnected || !this.mapAvailable || !view || trigger.hidden || this.viewer || trigger.hasAttribute('aria-busy')) return
+    const request = this.sequence
+    const status = this.$('.plant-view-status')
+    trigger.setAttribute('aria-busy', 'true')
+    trigger.setAttribute('aria-disabled', 'true')
+    status.textContent = 'جارٍ فتح استعراض النبات…'
+    try {
+      const { openPlantViewer } = await import('./plant-viewer.js')
+      if (request !== this.sequence || !this.isConnected) return
+      const { name, scientificName } = this.plant
+      status.textContent = ''
+      let controller
+      controller = openPlantViewer({
+        plant: { ...view, name, scientificName }, trigger, openLegacyModal,
+        baseUrl: new URL(plantViewDirectory, import.meta.url),
+        onClose: () => { if (this.viewer === controller) this.viewer = null },
+      })
+      this.viewer = controller
+    } catch {
+      if (request === this.sequence) status.textContent = 'تعذّر فتح استعراض النبات. اضغط زر الاستعراض للمحاولة مجددًا.'
+    } finally {
+      if (request === this.sequence) {
+        trigger.removeAttribute('aria-busy')
+        trigger.removeAttribute('aria-disabled')
+      }
+    }
   }
 
   emitState() {
@@ -173,7 +238,7 @@ export class SaudiFloraMap extends HTMLElement {
     this.$('.metric-choice input[value=' + this.metric + ']').checked = true
     const counts = this.plant.coverage
     const coverage = new Map(this.regions.map(region => {
-      const documented = Object.hasOwn(counts, region.id)
+      const documented = Object.prototype.hasOwnProperty.call(counts, region.id)
       return [region.id, regionCoverageValue(region, documented ? counts[region.id] : 0, region.total, documented)]
     }))
     this.values = trees ? withPalmCounts(coverage, this.regions, this.census) : coverage

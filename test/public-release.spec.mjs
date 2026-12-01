@@ -3,12 +3,21 @@ import {createHash} from 'node:crypto'
 import {readFile, readdir} from 'node:fs/promises'
 import {before, test} from 'node:test'
 import {JSDOM} from 'jsdom'
+import {parseAst} from 'vite'
+import {plantViews} from '../reader/src/plant-views.js'
 
 const projectRoot = new URL('../', import.meta.url)
 const dist = new URL('dist/', projectRoot)
 const referenceData = new URL('public/data/', projectRoot)
 const palmUuid = '2e616c6d-d044-4ef3-981c-99b358724605'
 const acaciaUuid = '75778c46-c2eb-433b-9880-54a755d54042'
+const pilot = new Map([
+  [palmUuid, ['palm', 'Phoenix dactylifera']],
+  [acaciaUuid, ['acacia', 'Vachellia tortilis']],
+  ['bcd2ef39-7f1c-457d-8aa2-ce422c96f17d', ['mangrove', 'Avicennia marina']],
+  ['c3437b95-de08-4c35-bdcd-2429b81d3746', ['adenium', 'Adenium obesum']],
+  ['0eb38a71-2f5a-494d-890b-2a38b2d95014', ['lavender', 'Lavandula dentata']],
+])
 const indexUrl = 'https://reader.example/'
 const atlasFilename = /^public-atlas-[a-f0-9]{16}\.json$/
 const exactKeys = (value, expected) => assert.deepEqual(Object.keys(value).sort(), [...expected].sort())
@@ -24,14 +33,15 @@ before(async () => {
   assert.deepEqual(bytes, snapshot, 'The reader must use the reviewed public atlas without modification')
   const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
   assert.equal(files[0].name, 'public-atlas-' + digest + '.json', 'Aggregate name and exact contents must match')
+  assert.equal(files[0].name, 'public-atlas-00c3a51f88cb3193.json', 'The release must retain the exact approved 2.0.2 aggregate')
   atlas = JSON.parse(bytes)
   index = await readFile(new URL('index.html', dist), 'utf8')
 })
 
-test('the reader build contains only the page, checked aggregate, reader assets and attribution', async () => {
+test('the reader build contains only the page, checked aggregate, reader assets, five plant views and attribution', async () => {
   const entries = await readdir(dist, {withFileTypes: true})
-  assert.deepEqual(entries.map(entry => entry.name).sort(), ['BOUNDARIES.txt', 'OFL.txt', 'assets', 'favicon.svg', 'index.html'])
-  assert.ok(entries.every(entry => entry.name === 'assets' ? entry.isDirectory() : entry.isFile()))
+  assert.deepEqual(entries.map(entry => entry.name).sort(), ['BOUNDARIES.txt', 'OFL.txt', 'assets', 'favicon.svg', 'index.html', 'plant-view'])
+  assert.ok(entries.every(entry => ['assets', 'plant-view'].includes(entry.name) ? entry.isDirectory() : entry.isFile()))
   const names = new Set(assets.map(file => file.name))
   for (const file of assets) {
     assert.ok(file.isFile(), 'Unexpected build directory or symlink: ' + file.name)
@@ -64,13 +74,210 @@ test('the reader build contains only the page, checked aggregate, reader assets 
     }
   } finally { dom.window.close() }
 
-  const sources = [index]
+  const sources = [index, await readFile(new URL('plant-view/orbit.js', dist), 'utf8')]
   for (const asset of assets.filter(file => /\.(?:css|js)$/.test(file.name))) {
     sources.push(await readFile(new URL('assets/' + asset.name, dist), 'utf8'))
   }
   for (const source of sources) {
     assert.doesNotMatch(source, /manage\.html|saudi-flora-editor-map|saudi-flora-map:overrides|\.xlsx\b|(?:governorates\.v1|catalog\.v2|release-manifest)\.json|(?:["'`/])(?:spatial|plants|templates)\//i)
     assert.doesNotMatch(source, /sourceMappingURL|data:application\/(?:json|zip|octet-stream)|sourceTitle|sourceUrl|placeVerbatim|localityOriginal|publisherRegionOriginal|sourceScientificName|recordUrls|gbif\.org\/occurrence|DATE-KFU22-KHARJ|SA-GOV-/i)
+  }
+})
+
+test('only the audited five UUIDs have a view, and their public media exactly match their source files', async () => {
+  assert.deepEqual([...plantViews.keys()].sort(), [...pilot.keys()].sort())
+  const viewDir = new URL('plant-view/', dist)
+  const originals = new URL('public/plant-view/', projectRoot)
+  const files = ['orbit.js']
+  const expectedPaths = ['models/', 'spins/']
+  for (const [uuid, [slug, scientificName]] of pilot) {
+    const row = atlas.plants.find(plant => plant.uuid === uuid)
+    assert.equal(row.scientificName, scientificName)
+    assert.ok(Object.keys(row.coverage).length > 0, 'Pilot entry has no map: ' + uuid)
+    assert.equal(plantViews.get(uuid).slug, slug)
+    assert.ok(plantViews.get(uuid).feature)
+    expectedPaths.push('spins/' + slug + '/')
+    files.push('models/' + slug + '.glb')
+    for (let frame = 0; frame < 24; frame++) {
+      const path = 'spins/' + slug + '/' + String(frame).padStart(2, '0')
+      files.push(path + '.webp', path + '.jpg')
+    }
+  }
+  const paths = []
+  async function inspectDirectory(relative) {
+    for (const entry of await readdir(new URL(relative, viewDir), {withFileTypes: true})) {
+      const path = relative + entry.name
+      if (entry.isDirectory()) {
+        paths.push(path + '/')
+        await inspectDirectory(path + '/')
+      } else {
+        assert.ok(entry.isFile(), 'Unexpected plant view symlink or special entry: ' + path)
+        paths.push(path)
+      }
+    }
+  }
+  await inspectDirectory('')
+  assert.deepEqual(paths.sort(), expectedPaths.concat(files).sort())
+  for (const file of files) {
+    const bytes = await readFile(new URL(file, viewDir))
+    assert.deepEqual(bytes, await readFile(new URL(file, originals)), 'Changed release asset: ' + file)
+    if (file.endsWith('.webp')) {
+      assert.equal(bytes.toString('ascii', 0, 4), 'RIFF')
+      assert.equal(bytes.toString('ascii', 8, 12), 'WEBP')
+    } else if (file.endsWith('.jpg')) {
+      assert.deepEqual([...bytes.subarray(0, 2)], [255, 216])
+      assert.ok(bytes.length < 50_000, 'Compatibility frame exceeds the mobile budget')
+    } else if (file.endsWith('.glb')) {
+      assert.equal(bytes.toString('ascii', 0, 4), 'glTF')
+      assert.equal(bytes.readUInt32LE(4), 2)
+      assert.equal(bytes.readUInt32LE(8), bytes.length)
+      const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+      assert.ok(gltf.meshes.length > 0)
+      assert.ok([...gltf.buffers, ...(gltf.images || [])].every(item => item.uri === undefined), 'External model dependency: ' + file)
+    }
+  }
+})
+
+test('opening the map page or embedding its widget has no static dependency on the viewer or its media', async () => {
+  const viewerFiles = assets.filter(entry => /^plant-viewer-[\w-]+\.js$/.test(entry.name))
+  assert.equal(viewerFiles.length, 1, 'The viewer must have a separately loadable module')
+  const viewerName = viewerFiles[0].name
+  const doc = new JSDOM(index).window.document
+  const linked = [...doc.querySelectorAll('script[src], link[href], img[src]')].map(node => node.getAttribute('src') ?? node.getAttribute('href'))
+  assert.ok(linked.every(url => !url.includes('plant-view')), 'The initial HTML must not request any viewer resources')
+  async function staticImports(entries) {
+    const pending = [...entries]
+    const imports = new Set()
+    while (pending.length) {
+      const url = pending.pop()
+      if (imports.has(url.href)) continue
+      imports.add(url.href)
+      const {body} = parseAst(await readFile(url, 'utf8'))
+      for (const statement of body) {
+        if (['ImportDeclaration', 'ExportNamedDeclaration', 'ExportAllDeclaration'].includes(statement.type) && statement.source) {
+          pending.push(new URL(statement.source.value, url))
+        }
+      }
+    }
+    return imports
+  }
+  const page = new URL(doc.querySelector('script[type="module"][src]').getAttribute('src'), dist)
+  const widget = new URL('assets/flora-map.js', dist)
+  const viewer = new URL('assets/' + viewerName, dist)
+  const initial = await staticImports([widget, ...linked.filter(url => url.endsWith('.js')).map(url => new URL(url, dist))])
+  for (const url of initial) assert.ok(url !== viewer.href && !url.includes('/plant-view/'), 'Eager viewer import: ' + url)
+  const embedded = await staticImports([widget, viewer])
+  assert.ok(!embedded.has(page.href), 'The embedded widget and viewer must not execute the standalone page')
+  doc.defaultView.close()
+})
+
+test('the embedded button follows the loaded UUID and sense, and a late import cannot reopen an old plant', {timeout: 12_000}, async t => {
+  const dom = new JSDOM('<html lang="ar" dir="rtl"><body></body></html>', {url: 'https://dictionary.example/entry'})
+  const {window} = dom
+  const images = []
+  function Image() {
+    const image = new window.Image()
+    images.push(image)
+    return image
+  }
+  for (const [key, value] of Object.entries({
+    window, document: window.document, HTMLElement: window.HTMLElement, customElements: window.customElements,
+    MutationObserver: window.MutationObserver, CustomEvent: window.CustomEvent, Image,
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, {configurable: true, value})
+    t.after(() => { if (original) Object.defineProperty(globalThis, key, original); else delete globalThis[key] })
+  }
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true }
+  window.HTMLDialogElement.prototype.close = function () {
+    this.open = false
+    this.dispatchEvent(new window.Event('close'))
+  }
+  const first = Promise.withResolvers()
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(new URL(url).pathname)
+    return requests.length === 1 ? first.promise : Response.json(atlas)
+  })
+  await import(new URL('assets/flora-map.js', dist))
+  const map = window.document.createElement('saudi-flora-map')
+  const trigger = map.shadowRoot.querySelector('.plant-view-trigger')
+  const dialog = () => map.shadowRoot.querySelector('dialog[open]')
+  function nextState() {
+    return new Promise(resolve => {
+      function observe(event) {
+        if (event.detail.state === 'loading') return
+        map.removeEventListener('flora-map:state', observe)
+        resolve(event.detail.state)
+      }
+      map.addEventListener('flora-map:state', observe)
+    })
+  }
+  async function select(uuid, senseId, state) {
+    const done = nextState()
+    map.setPlant(uuid, senseId)
+    assert.equal(trigger.hidden, true, 'Hide immediately on a new selection')
+    assert.equal(await done, state)
+  }
+  try {
+    map.setAttribute('uuid', palmUuid)
+    let done = nextState()
+    window.document.body.append(map)
+    await Promise.resolve()
+    assert.equal(map.state, 'loading')
+    assert.equal(trigger.hidden, true)
+    first.resolve(new Response(null, {status: 503}))
+    assert.equal(await done, 'error')
+    assert.equal(trigger.hidden, true)
+    done = nextState()
+    map.shadowRoot.querySelector('.retry').click()
+    assert.equal(await done, 'ready')
+    assert.equal(trigger.hidden, false)
+    const staleOpen = map.openPlantView()
+    const other = atlas.plants.find(row => !plantViews.has(row.uuid) && Object.keys(row.coverage).length)
+    await select(other.uuid, null, 'ready')
+    await staleOpen
+    assert.equal(trigger.hidden, true)
+    assert.equal(dialog(), null)
+    assert.equal(images.length, 0)
+    for (const uuid of pilot.keys()) {
+      const plant = atlas.plants.find(row => row.uuid === uuid)
+      await select(uuid, plant.senseId, 'ready')
+      assert.equal(trigger.hidden, false)
+    }
+    assert.equal(images.length, 0, 'Selecting all five plants must not start fetching frames')
+    const empty = atlas.plants.find(row => !Object.keys(row.coverage).length)
+    await select(empty.uuid, null, 'empty')
+    assert.equal(trigger.hidden, true)
+    await select(palmUuid, 'incorrect-sense', 'sense_mismatch')
+    assert.equal(trigger.hidden, true)
+    await select('unknown-uuid', null, 'unknown_uuid')
+    assert.equal(trigger.hidden, true)
+    await select(null, null, 'empty')
+    assert.equal(trigger.hidden, true)
+    await select(acaciaUuid, null, 'ready')
+    await map.openPlantView()
+    assert.ok(dialog())
+    assert.equal(images.length, 1)
+    assert.equal(window.document.head.querySelector('link[rel="stylesheet"]'), null, 'Embedding must not import standalone page styles')
+    assert.equal(images[0].src, new URL('plant-view/spins/acacia/00.webp', dist).href, 'Use the widget origin, independent of the dictionary host')
+    done = nextState()
+    map.setAttribute('uuid', palmUuid)
+    assert.equal(dialog(), null, 'Changing an attribute must close the current viewer immediately')
+    assert.equal(trigger.hidden, true)
+    assert.equal(await done, 'ready')
+    delete window.HTMLDialogElement.prototype.showModal
+    await map.openPlantView()
+    const portal = window.document.querySelector('[data-flora-modal-portal]')
+    assert.ok(portal?.shadowRoot.querySelector('dialog[open]'), 'Without native dialogs the widget opens its accessible portal')
+    map.remove()
+    assert.equal(dialog(), null)
+    assert.equal(portal.isConnected, false)
+    assert.equal(trigger.hidden, true)
+    assert.ok(requests.length === 2 && requests.every(url => atlasFilename.test(url.split('/').pop())))
+  } finally {
+    map.remove()
+    window.close()
   }
 })
 

@@ -221,7 +221,7 @@ export function mountMap(container, areas, callbacks = {}, { editorView = false 
       const previous = relief.getAttribute('data-active-area') || ''
       if (previous === id) return
       nodes.get(previous)?.label.parentNode.classList.remove('is-lifted')
-      relief.replaceChildren()
+      relief.textContent = ''
       relief.removeAttribute('data-active-area')
       relief.removeAttribute('data-band')
       if (show) {
