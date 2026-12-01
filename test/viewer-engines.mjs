@@ -42,11 +42,9 @@ after(async () => {
 })
 
 const isViewerResource = path => path.startsWith('/plant-view/') || /\/assets\/plant-viewer-[\w-]+\.(?:js|css)$/.test(path)
-const spinPath = (slug, n, format = 'webp') => '/plant-view/spins/' + slug + '/' + n + '.' + format
-const versionedAsset = path => origin + path + '?v=photo-1'
 const modelPath = slug => '/plant-view/models/' + slug + '.glb'
 
-async function withMap(profile, uuid, run, { block, setup } = {}) {
+async function withMap(profile, uuid, run, { block, setup, clock = false } = {}) {
   const { name, defaultBrowserType, ...device } = profile
   const context = await browser.newContext({ ...device, locale: 'ar-SA', serviceWorkers: 'block' })
   const requests = [], external = [], errors = []
@@ -60,10 +58,11 @@ async function withMap(profile, uuid, run, { block, setup } = {}) {
         return route.abort('blockedbyclient')
       }
       requests.push({ path: url.pathname, request: route.request() })
-      if (block?.(url.pathname)) return route.fulfill({ status: 503, body: 'This local asset is unavailable' })
+      if (block && await block(url.pathname)) return route.fulfill({ status: 503, body: 'This local asset is unavailable' })
       return route.continue()
     })
     const page = await context.newPage()
+    if (clock) await page.clock.install()
     page.on('pageerror', error => errors.push(error.message))
     page.setDefaultTimeout(12_000)
     await page.goto(origin + '/?uuid=' + uuid)
@@ -74,6 +73,8 @@ async function withMap(profile, uuid, run, { block, setup } = {}) {
     assert.deepEqual(requests.filter(r => isViewerResource(r.path)).map(r => r.path), [], 'Eager viewer resources')
     const activate = button => device.hasTouch ? button.tap() : button.click()
     await run({ page, widget, activate, requests })
+    assert.deepEqual(requests.filter(r => r.path.includes('/spins/') || /\.(?:webp|jpg|jpeg)$/.test(r.path)).map(r => r.path), [],
+      'A model-only viewer requested turntable photographs')
     assert.deepEqual(external, [], 'External requests attempted by the public reader')
     assert.deepEqual(errors, [], 'Unhandled page errors')
   } finally {
@@ -137,19 +138,20 @@ function visualChange(previous, current, action) {
 
 async function controlsFor(widget, activate) {
   const trigger = widget.locator('.plant-view-trigger')
+  await expect(trigger).toHaveAccessibleName('استعراض ثلاثي الأبعاد للنبتة')
   await expect(trigger).toBeVisible()
   await activate(trigger)
   const dialog = widget.locator('dialog.plant-view-dialog[open]')
   await expect(dialog).toBeVisible()
-  return { trigger, dialog, frame: dialog.locator('.pv-frame'), image: dialog.locator('.pv-frame img'),
-    model: dialog.locator('button[data-mode="model"]'), action: key => dialog.locator('button[data-action="' + key + '"]') }
+  await expect(dialog.locator('.pv-tabs, button[data-mode], [role="tab"], img')).toHaveCount(0)
+  return { trigger, dialog, frame:dialog.locator('.pv-frame'), stage:dialog.locator('.pv-stage'),
+    action:key => dialog.locator('button[data-action="' + key + '"]') }
 }
 
 for (const profile of profiles) {
   test(engine + ' / ' + profile.name, async t => {
     for (const [slug, uuid] of plants) await t.test(slug, async inner => {
       await withMap(profile, uuid, async ({ page, widget, activate, requests }) => {
-        const { trigger, dialog, frame, image, model, action } = await controlsFor(widget, activate)
         const labels = await widget.locator('text[data-region-label]').evaluateAll(nodes => nodes.map(node => {
           const matrix = node.getScreenCTM()
           return { text: node.textContent, size: getComputedStyle(node).fontSize,
@@ -159,54 +161,50 @@ for (const profile of profiles) {
         assert.equal(new Set(labels.map(label => label.size)).size, 1)
         assert.ok(labels.every(label => label.horizontal && /^(منطقة |المنطقة الشرقية$)/.test(label.text)))
         assert.ok(labels.some(label => label.text === 'منطقة الحدود الشمالية'))
-        const first = spinPath(slug, '00')
-        await expect(image).toHaveAttribute('src', versionedAsset(first))
-        await expect(image).toHaveJSProperty('naturalWidth', 600)
-        await expect(image).toHaveJSProperty('naturalHeight', slug === 'acacia' ? 450 : 400)
-        await expect(dialog.locator('.pv-type')).toHaveText('صورة المعجم الأصلية')
-        if (slug === 'mangrove') await expect(dialog.locator('figcaption')).toContainText('مولّدة بالذكاء الاصطناعي')
-        const preload = requests.filter(r => r.path.startsWith('/plant-view/')).map(r => r.path)
-        assert.deepEqual(preload, [first], 'Opening the viewer should fetch a single plant image')
-        const firstBytes = await exactAsset(requests, first)
-        assert.ok(firstBytes <= 82_000, 'First photograph exceeded the 82 kB mobile budget')
-        await layout(dialog, profile.viewport.width)
         const selected = slug === 'palm' || slug === 'adenium'
         const stem = join(evidence, profile.name + '-' + slug)
-        if (selected) await dialog.screenshot({ path: stem + '-first.png', scale: 'css' })
-
+        if (slug === 'palm') await widget.screenshot({ path:stem + '-map.png', scale:'css' })
+        const { trigger, dialog, frame, stage, action } = await controlsFor(widget, activate)
+        const canvas = frame.locator('canvas[role="img"]')
+        await expect(canvas).toBeVisible()
+        await expect(stage).not.toHaveAttribute('aria-busy', 'true')
+        await expect(dialog.locator('figcaption')).toHaveText('رسم نباتي تقريبي')
+        const name = await dialog.getByRole('heading').innerText()
+        await expect(canvas).toHaveAccessibleName(new RegExp(name))
+        assert.deepEqual(requests.filter(r => r.path.startsWith('/plant-view/')).map(r => r.path).sort(),
+          ['/plant-view/orbit.js', modelPath(slug)].sort(), 'Activation should load only the renderer and selected model')
+        const modelBytes = await exactAsset(requests, modelPath(slug))
+        assert.ok(modelBytes <= 2_000_000, 'The selected model exceeded the mobile size budget')
+        await layout(dialog, profile.viewport.width)
+        await painted(page)
+        const initial = await modelPixels(frame)
+        assert.ok(initial.filter(v => v < 210).length > initial.length * .01, 'The model canvas is blank')
+        if (selected) await dialog.screenshot({ path:stem + '-first.png', scale:'css' })
         await activate(action('right'))
-        await expect(image).toHaveAttribute('src', versionedAsset(spinPath(slug, '01')))
-        await expect(dialog.locator('.pv-type')).toHaveText('زاوية معاد بناؤها من صورة المعجم')
-        const permitted = ['00', '01', '02'].map(n => spinPath(slug, n))
-        assert.ok(requests.filter(r => r.path.startsWith('/plant-view/')).every(r => permitted.includes(r.path)),
-          'A spin step fetched another plant, a distant frame, or the 3D viewer')
-
-        const stage = dialog.locator('.pv-stage')
+        await painted(page)
+        const rotated = await modelPixels(frame)
+        visualChange(initial, rotated, 'Rotating')
         if (slug === 'palm' && !profile.hasTouch) {
           await stage.focus()
           await page.keyboard.press('ArrowLeft')
-          await expect(image).toHaveAttribute('src', versionedAsset(first))
+          await painted(page)
+          const keyboardView = await modelPixels(frame)
+          visualChange(rotated, keyboardView, 'Keyboard rotation')
           await stage.scrollIntoViewIfNeeded()
           const box = await stage.boundingBox()
           const x = box.x + box.width / 2, y = box.y + box.height / 2
           await page.mouse.move(x, y)
           await page.mouse.down()
-          await page.mouse.move(x - 58, y, { steps: 6 })
+          await page.mouse.move(x - 58, y, { steps:6 })
           await page.mouse.up()
-          await expect(image).not.toHaveAttribute('src', versionedAsset(first))
+          await painted(page)
+          visualChange(keyboardView, await modelPixels(frame), 'Dragging the model')
         }
-        await activate(model)
-        await expect(dialog.locator('.pv-stage')).not.toHaveAttribute('aria-busy', 'true')
-        await expect(model).toHaveAttribute('aria-pressed', 'true')
-        await expect(frame.locator('canvas').first()).toBeVisible()
-        await layout(dialog, profile.viewport.width)
-        await painted(page)
-        const initial = await modelPixels(frame)
-        assert.ok(initial.filter(v => v < 210).length > initial.length * .01, 'The model canvas is blank')
+        const beforeTilt = await modelPixels(frame)
         await activate(action('up'))
         await painted(page)
         const tilted = await modelPixels(frame)
-        visualChange(initial, tilted, 'Tilting')
+        visualChange(beforeTilt, tilted, 'Tilting')
         await activate(action('plus'))
         await painted(page)
         const zoomed = await modelPixels(frame)
@@ -222,9 +220,7 @@ for (const profile of profiles) {
           visualChange(zoomed, await modelPixels(frame), 'Double-tapping the model')
         }
         assert.deepEqual(requests.filter(r => r.path.endsWith('.glb')).map(r => r.path), [modelPath(slug)])
-        const modelBytes = await exactAsset(requests, modelPath(slug))
         const mount = dialog.locator('.pv-expand')
-        await expect(dialog.locator('.pv-type')).toHaveText('رسم نباتي تقريبي')
         const originalCanvas = await frame.locator('canvas').first().elementHandle()
         await activate(mount)
         await expect(mount).toHaveAttribute('aria-expanded', 'true')
@@ -249,7 +245,7 @@ for (const profile of profiles) {
         await page.keyboard.press('Escape')
         await expect(dialog).toHaveCount(0)
         await expect(trigger).toBeFocused()
-        inner.diagnostic('First WebP ' + firstBytes + ' bytes; selected GLB ' + modelBytes + ' bytes')
+        inner.diagnostic('Selected GLB ' + modelBytes + ' bytes')
       })
     })
   })
@@ -262,111 +258,136 @@ test('Juniper has a map without a viewer trigger or any viewer download', async 
   })
 })
 
-test('A browser denied WebP shows the same angle as a 384px JPEG and keeps spinning', async () => {
-  const [slug, uuid] = plants[0]
-  const first = spinPath(slug, '00'), jpeg = n => spinPath(slug, n, 'jpg')
-  await withMap(profiles[0], uuid, async ({ widget, activate, requests }) => {
-    const { dialog, image, action } = await controlsFor(widget, activate)
-    await expect(image).toHaveAttribute('src', versionedAsset(jpeg('00')))
-    await expect(image).toHaveJSProperty('naturalWidth', 384)
-    await expect(image).toHaveJSProperty('naturalHeight', 256)
-    assert.deepEqual(requests.filter(r => r.path.startsWith('/plant-view/')).map(r => r.path), [first, jpeg('00')])
-    await exactAsset(requests, jpeg('00'))
-    for (const [direction, n] of [['right', '01'], ['right', '02'], ['left', '01']]) {
-      await activate(action(direction))
-      await expect(image).toHaveAttribute('src', versionedAsset(jpeg(n)))
-      await expect(image).toHaveJSProperty('naturalWidth', 384)
-    }
-    await expect(dialog.locator('.pv-retry')).toBeHidden()
-    await expect(dialog.locator('[data-mode="spin"]')).toHaveAttribute('aria-pressed', 'true')
-    assert.ok(!requests.some(r => r.path.endsWith('.glb') || r.path.endsWith('/orbit.js')))
-  }, { block: path => path.startsWith('/plant-view/spins/') && path.endsWith('.webp') })
-})
-
-test('After both image formats fail, Retry restores the angle in the same open viewer', async () => {
-  const [slug, uuid] = plants[0], first = spinPath(slug, '00'), backup = spinPath(slug, '00', 'jpg')
-  let blockImages = true
-  await withMap(profiles[0], uuid, async ({ widget, activate, requests }) => {
-    const { dialog, image } = await controlsFor(widget, activate)
-    const retry = dialog.locator('.pv-retry')
-    await expect(retry).toBeVisible()
-    await expect(dialog.locator('.pv-status')).toContainText('تعذّر تحميل هذه الزاوية')
-    const attempts = () => requests.filter(r => r.path.startsWith('/plant-view/spins/')).map(r => r.path)
-    assert.deepEqual(attempts(), [first, backup])
-    const originalDialog = await dialog.elementHandle()
-    blockImages = false
-    await activate(retry)
-    await expect(image).toHaveAttribute('src', versionedAsset(first))
-    await expect(image).toHaveJSProperty('naturalWidth', 600)
-    await expect(retry).toBeHidden()
-    assert.deepEqual(attempts(), [first, backup, first])
-    assert.ok(await originalDialog.evaluate(el => el.isConnected && el.hasAttribute('open')))
-    assert.equal(requests.filter(r => r.request.isNavigationRequest()).length, 1)
-  }, { block: path => blockImages && (path === first || path === backup) })
-})
-
-test('A model 503 returns to the turntable and the same viewer can retry the model', async () => {
-  const [slug, uuid] = plants[0], glb = modelPath(slug)
-  let blockModel = true
-  await withMap(profiles[0], uuid, async ({ widget, activate, requests }) => {
-    const { trigger, dialog, image, frame, model } = await controlsFor(widget, activate)
-    await expect(image).toHaveJSProperty('naturalWidth', 600)
-    await activate(model)
-    await expect(dialog.locator('.pv-status')).toContainText('تعذّر تشغيل المجسّم')
-    await expect(dialog.locator('[data-mode="spin"]')).toHaveAttribute('aria-pressed', 'true')
-    blockModel = false
-    await activate(model)
-    await expect(frame.locator('canvas').first()).toBeVisible()
-    await expect(model).toHaveAttribute('aria-pressed', 'true')
-    assert.equal(requests.filter(r => r.path === glb).length, 2)
-    await activate(dialog.locator('.pv-close'))
-    await expect(trigger).toBeFocused()
-  }, { block: path => blockModel && path === glb })
-})
-
-for (const policy of ['connection-missing', 'saveData-undeclared', 'saveData-enabled']) {
-  test('No speculative frame with ' + policy, async () => {
+for (const unavailable of ['model', 'renderer']) {
+  test('Retry recovers a ' + unavailable + ' HTTP 503 in the same open dialog', async () => {
     const [slug, uuid] = plants[0]
-    await withMap(profiles[0], uuid, async ({ page, widget, activate, requests }) => {
-      const { image, action } = await controlsFor(widget, activate)
-      const requested = () => requests.filter(r => r.path.startsWith('/plant-view/spins/')).map(r => r.path)
-      const expected = [spinPath(slug, '00')]
-      await expect(image).toHaveAttribute('src', versionedAsset(expected[0]))
-      for (const n of ['01', '02']) {
-        await activate(action('right'))
-        expected.push(spinPath(slug, n))
-        await expect(image).toHaveAttribute('src', versionedAsset(spinPath(slug, n)))
-        await painted(page)
-        assert.deepEqual(requested(), expected)
-      }
-    }, { setup: context => context.addInitScript(value => {
-      const connection = value === 'connection-missing' ? undefined : value === 'saveData-enabled' ? { saveData: true } : {}
-      Object.defineProperty(navigator, 'connection', { configurable: true, value: connection })
-    }, policy) })
+    const blockedPath = unavailable === 'model' ? modelPath(slug) : '/plant-view/orbit.js'
+    let offline = true
+    await withMap(profiles[0], uuid, async ({ widget, activate, requests }) => {
+      const { dialog, frame, stage, trigger } = await controlsFor(widget, activate)
+      const retry = dialog.locator('.pv-retry')
+      await expect(retry).toBeVisible()
+      await expect(dialog.locator('[role="status"]')).toHaveText(/المجسّم/)
+      await expect(stage).not.toHaveAttribute('aria-busy', 'true')
+      await expect(frame.locator('canvas, img')).toHaveCount(0)
+      const originalDialog = await dialog.elementHandle()
+      offline = false
+      await activate(retry)
+      await expect(frame.locator('canvas[role="img"]')).toBeVisible()
+      await expect(stage).not.toHaveAttribute('aria-busy', 'true')
+      await expect(retry).toBeHidden()
+      await expect(dialog.locator('figcaption')).toHaveText('رسم نباتي تقريبي')
+      assert.ok(await originalDialog.evaluate(el => el.isConnected && el.hasAttribute('open')))
+      assert.equal(requests.filter(r => r.path === blockedPath).length, 2)
+      assert.equal(requests.filter(r => r.request.isNavigationRequest()).length, 1)
+      await activate(dialog.locator('.pv-close'))
+      await expect(trigger).toBeFocused()
+    }, { block:path => offline && path === blockedPath })
   })
 }
 
+test('unavailable graphics contexts expose an accessible error and recover on retry', async () => {
+  const [slug, uuid] = plants[0]
+  await withMap(profiles[0], uuid, async ({ page, widget, activate, requests }) => {
+    const { dialog, frame, stage } = await controlsFor(widget, activate)
+    const retry = dialog.locator('.pv-retry')
+    await expect(retry).toBeVisible()
+    await expect(dialog.locator('[role="status"]')).toHaveText(/المجسّم/)
+    await expect(stage).not.toHaveAttribute('aria-busy', 'true')
+    await expect(frame.locator('canvas, img')).toHaveCount(0)
+    await page.evaluate(() => { window.restoreCanvasContexts() })
+    await activate(retry)
+    await expect(frame.locator('canvas[role="img"]')).toBeVisible()
+    await expect(retry).toBeHidden()
+    assert.ok(requests.some(r => r.path === modelPath(slug)))
+  }, { setup:context => context.addInitScript(() => {
+    const prototype = HTMLCanvasElement.prototype
+    const previous = prototype.getContext
+    prototype.getContext = () => null
+    window.restoreCanvasContexts = () => { prototype.getContext = previous }
+  }) })
+})
+
+test('without WebGL the selected GLB renders in Canvas2D and can be rotated', async () => {
+  const [, uuid] = plants[0]
+  await withMap(profiles[0], uuid, async ({ page, widget, activate }) => {
+    const { frame, stage, action } = await controlsFor(widget, activate)
+    await expect(frame.locator('canvas[role="img"]')).toBeVisible()
+    await expect(stage).not.toHaveAttribute('aria-busy', 'true')
+    await painted(page)
+    const first = await modelPixels(frame)
+    assert.ok(first.filter(v => v < 210).length > first.length * .01)
+    await activate(action('right'))
+    await painted(page)
+    visualChange(first, await modelPixels(frame), 'Software-rendered rotation')
+  }, { setup:context => context.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      return kind.includes('webgl') ? null : original.call(this, kind, ...args)
+    }
+  }) })
+})
+
 if (engine === 'chromium') {
-  test('Without native showModal the portal opens, traps focus and returns focus after Escape', async () => {
+  test('Retry starts a new renderer request while an older module is still stalled', async () => {
+    const [, uuid] = plants[0]
+    const slow = Promise.withResolvers()
+    let rendererRequests = 0
+    await withMap(profiles[0], uuid, async ({ page, widget, activate, requests }) => {
+      try {
+        const { dialog, stage, frame } = await controlsFor(widget, activate)
+        await expect.poll(() => rendererRequests).toBe(1)
+        await expect(stage).toHaveAttribute('aria-busy', 'true')
+        // Simulate a full minute without waiting a minute in real time. Only the
+        // first renderer response is held; the selected GLB can finish normally.
+        await page.clock.fastForward(60_000)
+        const retry = dialog.locator('.pv-retry')
+        await expect(retry).toBeVisible()
+        await activate(retry)
+        await expect(frame.locator('canvas[role="img"]')).toBeVisible()
+        await expect(stage).not.toHaveAttribute('aria-busy', 'true')
+        const urls = requests.filter(r => r.path === '/plant-view/orbit.js').map(r => r.request.url())
+        assert.equal(urls.length, 2)
+        assert.equal(new Set(urls).size, 2, 'A still-pending module URL must be bypassed on retry')
+        const late = page.waitForResponse(response => response.url() === urls[0])
+        slow.resolve()
+        await late
+        await painted(page)
+        await expect(retry).toBeHidden()
+        await expect(frame.locator('canvas[role="img"]')).toBeVisible()
+      } finally {
+        slow.resolve()
+      }
+    }, { clock:true, block:async path => {
+      if (path !== '/plant-view/orbit.js' || ++rendererRequests !== 1) return false
+      await slow.promise
+      return true
+    } })
+  })
+
+  test('Without native showModal the model portal traps focus and returns it to the map', async () => {
     const [, uuid] = plants[0]
     await withMap(profiles[0], uuid, async ({ page, widget, activate }) => {
-      const trigger = widget.locator('.plant-view-trigger')
+      const trigger = widget.getByRole('button', { name:'استعراض ثلاثي الأبعاد للنبتة' })
       await activate(trigger)
       const portal = page.locator('[data-flora-modal-portal]')
       const dialog = portal.locator('dialog.plant-view-dialog[open]')
       await expect(dialog).toBeVisible()
-      await expect(dialog.locator('.pv-frame img')).toHaveJSProperty('naturalWidth', 600)
-      const close = dialog.locator('.pv-close')
-      await expect(close).toBeFocused()
+      await expect(dialog.locator('.pv-frame canvas[role="img"]')).toBeVisible()
+      await expect(dialog.locator('.pv-stage')).not.toHaveAttribute('aria-busy', 'true')
+      await expect(dialog.locator('.pv-close')).toBeFocused()
+      const buttons = dialog.locator('button:visible:enabled')
+      const first = buttons.first(), last = buttons.last()
+      await first.focus()
       await page.keyboard.press('Shift+Tab')
-      await expect(dialog.locator('[data-action="reset"]')).toBeFocused()
+      await expect(last).toBeFocused()
       await page.keyboard.press('Tab')
-      await expect(close).toBeFocused()
+      await expect(first).toBeFocused()
       await page.keyboard.press('Escape')
       await expect(portal).toHaveCount(0)
       await expect(trigger).toBeFocused()
-    }, { setup: context => context.addInitScript(() => {
-      Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: undefined })
+    }, { setup:context => context.addInitScript(() => {
+      Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable:true, value:undefined })
     }) })
   })
 }

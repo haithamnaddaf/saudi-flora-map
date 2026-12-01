@@ -135,7 +135,7 @@ test('the published module embeds without an iframe, catalog, raw research paylo
   await expect(page.locator('iframe')).toHaveCount(0)
   expect(requests).toContain('/assets/flora-map.js')
   expect(requests.filter(path => path.endsWith('.json')).sort()).toEqual([
-    `/data/plants/${ARAK_UUID}.json`, `/data/spatial/${ARAK_UUID}.json`, '/data/regions.v1.json',
+    `/data/plants/${ARAK_UUID}.json`, `/data/spatial/${ARAK_UUID}.json`, '/data/saudi-regions.json',
   ].sort())
   expect(requests.some(path => /catalog|siwar_plant_distribution|distribution\.v1/.test(path))).toBe(false)
   await expect(page.locator('#host-button')).toHaveCSS('color', 'rgb(90, 30, 110)')
@@ -515,7 +515,7 @@ test('a failed plant request exposes a retry that loads the same UUID', async ({
 })
 
 test('missing map geometry is retryable and is not reported as an unknown plant', async ({ page }) => {
-  const pattern = '**/regions.v1.json'
+  const pattern = '**/saudi-regions.json'
   await page.route(pattern, route => route.fulfill({ status: 404, body: 'missing geometry' }))
   await page.goto('/?uuid=' + ARAK_UUID)
   const widget = page.locator('#plant-map')

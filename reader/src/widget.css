@@ -204,3 +204,10 @@ button:focus-visible,a:focus-visible,summary:focus-visible,select:focus-visible 
   .metric-choice input:checked + span { border-color:Highlight; }
   .legend-scale [data-band="regional"] .legend-sample { border-style:dashed; border-color:CanvasText; }
 }
+
+.reader-view .region-credit {
+  position:absolute; inset-inline-end:var(--uds-space-md); inset-block-end:var(--uds-space-md);
+  display:inline-flex; align-items:center; min-block-size:var(--uds-touch-target);
+  padding-inline:var(--uds-space-md); border-radius:var(--uds-radius-md);
+  background:var(--uds-color-white); color:var(--uds-color-neutral-700); font-size:var(--uds-text-sm-size);
+}

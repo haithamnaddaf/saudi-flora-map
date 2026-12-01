@@ -29,9 +29,9 @@ export class SaudiFloraMap extends HTMLElement {
           <div class="map-heading-actions" hidden>
             <button type="button" class="plant-view-trigger" aria-haspopup="dialog" data-uds-component="button" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                <path d="M18.7 7.7C17 6.8 14.6 6.2 12 6.2c-5.2 0-9.4 2.1-9.4 4.8 0 2.3 3.3 4.2 7.7 4.7m7.9-8.3-1.1-3m1.1 3-3.1 1.1M21.3 10c.2.3.3.7.3 1 0 2.4-3.4 4.3-7.8 4.7m1.5-2.4-2.3 2.5 2.5 2.3"/>
+                <path d="M12 2.5 21 7.5v9L12 21.5 3 16.5v-9L12 2.5ZM3 7.5l9 5 9-5M12 12.5v9"/>
               </svg>
-              <span>استعرض النبات <bdi dir="ltr">٣٦٠°</bdi></span>
+              <span>استعراض ثلاثي الأبعاد للنبتة</span>
             </button>
             ${readerMetricChoice()}
           </div>
@@ -41,7 +41,7 @@ export class SaudiFloraMap extends HTMLElement {
         <div class="empty-state" hidden><p></p><button type="button" class="retry" hidden>إعادة المحاولة</button></div>
         <div class="map-stage" hidden>
           <div class="map-canvas" part="map"></div>
-          <slot name="map-attribution"></slot>
+          <slot name="map-attribution"><a class="region-credit" href="https://datasaudi.sa/ar">حدود المناطق من بيانات السعودية</a></slot>
           ${mapNavigation}
         </div>
         ${readerLegend}

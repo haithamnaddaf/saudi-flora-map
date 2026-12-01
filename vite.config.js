@@ -2,13 +2,14 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { withSaudiRegions } from './scripts/with-saudi-regions.mjs'
 import { plantViews } from './reader/src/plant-views.js'
 
 const root = import.meta.dirname
 const publicAtlasModule = 'virtual:flora-public-atlas'
 const referenceFiles = {
   'favicon.svg': 'public/favicon.svg',
-  'BOUNDARIES.txt': 'public/data/BOUNDARIES.txt',
+  'BOUNDARIES.txt': 'public/data/SAUDI-REGIONS.txt',
   'OFL.txt': 'node_modules/@fontsource/ibm-plex-sans-arabic/LICENSE'
 }
 const viewFiles = ['orbit.js']
@@ -25,7 +26,8 @@ function publicReaderAssets() {
   return {
     name: 'flora-public-reader-assets',
     async buildStart() {
-      const contents = await readFile(resolve(root, 'reader/data/atlas.v2.0.2.json'))
+      const evidence = JSON.parse(await readFile(resolve(root, 'reader/data/atlas.v2.0.2.json'), 'utf8'))
+      const contents = JSON.stringify(await withSaudiRegions(evidence))
       const digest = createHash('sha256').update(contents).digest('hex').slice(0, 16)
       atlasFilename = 'public-atlas-' + digest + '.json'
       this.emitFile({ type: 'asset', fileName: 'assets/' + atlasFilename, source: contents })

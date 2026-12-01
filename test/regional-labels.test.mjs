@@ -5,7 +5,7 @@ import { JSDOM } from 'jsdom'
 import { mountMap } from '../reader/src/map.js'
 import { regionCoverageValue } from '../reader/src/regional-coverage.js'
 
-const regions = JSON.parse(await readFile(new URL('../public/data/regions.v1.json', import.meta.url), 'utf8'))
+const regions = JSON.parse(await readFile(new URL('../public/data/saudi-regions.json', import.meta.url), 'utf8'))
 const reference = {
   'SA-01': 'منطقة الرياض', 'SA-02': 'منطقة مكة المكرمة', 'SA-03': 'منطقة المدينة المنورة',
   'SA-04': 'المنطقة الشرقية', 'SA-05': 'منطقة القصيم', 'SA-06': 'منطقة حائل',

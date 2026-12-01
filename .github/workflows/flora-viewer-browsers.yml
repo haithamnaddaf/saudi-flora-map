@@ -9,6 +9,10 @@ on:
       - 'test/viewer-engines.mjs'
       - 'reader/**'
       - 'public/plant-view/**'
+      - 'public/data/saudi-regions.json'
+      - 'public/data/SAUDI-REGIONS.txt'
+      - 'scripts/with-saudi-regions.mjs'
+      - 'test/official-regions.test.mjs'
       - '.design-system/**'
       - 'vite.config.js'
       - 'package.json'
@@ -35,17 +39,21 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
+      - name: Run the unit and official boundary checks
+        if: matrix.browser == 'chromium'
+        run: npm test
       - run: npm run build
       - name: Install the selected browser and its Linux dependencies
         run: npx --no-install playwright install --with-deps ${{ matrix.browser }}
       - name: Exercise the locally served public reader
         run: node test/viewer-engines.mjs ${{ matrix.browser }}
-      - name: Retain original, zoomed and expanded views for palm and adenium
+      - name: Retain the regional map and native-size, zoomed and expanded model views
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: flora-viewer-${{ matrix.browser }}-${{ github.run_attempt }}
           path: |
+            ${{ runner.temp }}/flora-viewer-evidence/${{ matrix.browser }}/*-map.png
             ${{ runner.temp }}/flora-viewer-evidence/${{ matrix.browser }}/*-first.png
             ${{ runner.temp }}/flora-viewer-evidence/${{ matrix.browser }}/*-zoom.png
             ${{ runner.temp }}/flora-viewer-evidence/${{ matrix.browser }}/*-expanded.png

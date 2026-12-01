@@ -13,7 +13,7 @@
   "summary": {
     "PASS": 25,
     "FAIL": 0,
-    "WARNING": 1,
+    "WARNING": 0,
     "MANUAL_REVIEW": 144
   },
   "passed_rule_ids": [
@@ -189,16 +189,5 @@
     "UDS-TYPO-010",
     "UDS-TYPO-011"
   ],
-  "findings": [
-    {
-      "severity": "WARNING",
-      "rule_id": "UDS-COLOR-012",
-      "element": "CSS color",
-      "file": "reader/src/plant-viewer.css",
-      "line": 41,
-      "problem": "Hard-coded color #faf9f6; use an audited design token when one exists.",
-      "required": "Preserve the exact official palette values rather than approximating brand colors.",
-      "source": "https://design.dga.gov.sa/guidelines/foundations/color-system"
-    }
-  ]
+  "findings": []
 }

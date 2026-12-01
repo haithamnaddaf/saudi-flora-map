@@ -4,7 +4,7 @@ import styles from './widget.css?inline'
 import arabicRegular from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2?url'
 import arabicSemibold from '@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-600-normal.woff2?url'
 import { mountMap } from './map.js'
-import { getDataBase, loadRegions, loadGovernorates, loadPlant, allowedRecords, safeSourceUrl } from './data-client.js'
+import { getDataBase, loadSaudiRegions, loadGovernorates, loadPlant, allowedRecords, safeSourceUrl } from './data-client.js'
 import { loadSpatial, spatialForPlant } from './spatial-client.js'
 import { presentSource, presentEvidence, presentAreaName } from './presentation.js'
 import { coverageByNamedPlace } from './named-places.js'
@@ -117,7 +117,7 @@ export class SaudiFloraMap extends HTMLElement {
           <div class="legend"><span><i class="swatch governorate" aria-hidden="true"></i>محافظة مذكورة</span><span><i class="swatch regional" aria-hidden="true"></i>منطقة دون تحديد المحافظة</span><span><i class="swatch neutral" aria-hidden="true"></i>لا بيانات معروضة</span></div>
           <div class="region-shortcuts" role="group" aria-label="فتح مصادر الأماكن المذكورة"></div>
           <p class="scope-note">ملاحظة: التظليل يوضح المكان المذكور في المصدر، ولا يعني انتشار النبات في كامل مساحته.</p><p class="detail-notice" hidden></p>
-          <div class="map-meta"><span class="data-version"></span><details class="boundaries"><summary>المصادر وحقوق البيانات</summary><p>يعتمد العرض على أسماء الأماكن في المصادر. تُعرض المحافظة إن اتضحت، وإلا المنطقة المذكورة. الحدود الجغرافية مبسطة من geoBoundaries؛ مرجع المحافظات ٢٠٢١ والمناطق ٢٠١٧. عدم التظليل لا يعني غياب النبات.</p><a class="boundary-link" target="_blank" rel="noopener noreferrer">توثيق الحدود والترخيص (نص، نافذة جديدة)</a><a class="governorate-boundary-link" target="_blank" rel="noopener noreferrer">توثيق حدود المحافظات (نص، نافذة جديدة)</a><ul class="source-rights"></ul></details></div>
+          <div class="map-meta"><span class="data-version"></span><details class="boundaries"><summary>المصادر وحقوق البيانات</summary><p>يعتمد العرض على أسماء الأماكن في المصادر. تُعرض المحافظة إن اتضحت، وإلا المنطقة المذكورة. حدود المناطق من منصة بيانات السعودية التابعة لوزارة الاقتصاد والتخطيط. حدود المحافظات من geoBoundaries لعام ٢٠٢١. عدم التظليل لا يعني غياب النبات.</p><a class="boundary-link" target="_blank" rel="noopener noreferrer">توثيق الحدود والترخيص (نص، نافذة جديدة)</a><a class="governorate-boundary-link" target="_blank" rel="noopener noreferrer">توثيق حدود المحافظات (نص، نافذة جديدة)</a><ul class="source-rights"></ul></details></div>
         </div>
       </section>`
     this.onOutside = event => { if (this.region && !event.composedPath().includes(this)) this.closeCard() }
@@ -231,7 +231,7 @@ export class SaudiFloraMap extends HTMLElement {
     try {
       const base = getDataBase(this.getAttribute('data-base-url') || undefined)
       const [geometry, governorateGeometry, identity, spatial] = await Promise.allSettled([
-        loadRegions(base), loadGovernorates(base), uuid ? Promise.resolve().then(() => loadPlant(uuid, base)) : Promise.resolve(null),
+        loadSaudiRegions(), loadGovernorates(base), uuid ? Promise.resolve().then(() => loadPlant(uuid, base)) : Promise.resolve(null),
         uuid ? Promise.resolve().then(() => loadSpatial(uuid, base)) : Promise.resolve(null)
       ])
       if (request !== this.sequence || !this.isConnected) return
@@ -296,7 +296,7 @@ export class SaudiFloraMap extends HTMLElement {
         })
         this.mapBase = base
       }
-      this.$('.boundary-link').href = new URL('BOUNDARIES.txt', base).href
+      this.$('.boundary-link').href = new URL('SAUDI-REGIONS.txt', getDataBase()).href
       this.$('.governorate-boundary-link').href = new URL('GOVERNORATE-BOUNDARIES.txt', base).href
       this.$('.empty-state').hidden = true
       this.setMapAvailability(true)

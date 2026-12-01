@@ -30,11 +30,16 @@ before(async () => {
   assert.equal(files.length, 1, 'A single hashed aggregate must be present in the public build')
   const bytes = await readFile(new URL('assets/' + files[0].name, dist))
   const snapshot = await readFile(new URL('reader/data/atlas.v2.0.2.json', projectRoot))
-  assert.deepEqual(bytes, snapshot, 'The reader must use the reviewed public atlas without modification')
+  assert.equal(createHash('sha256').update(snapshot).digest('hex'), '00c3a51f88cb3193d4b689b93fb831f3749dabccbecedc34749e9b82882b4e19')
+  const audited = JSON.parse(snapshot)
   const digest = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
   assert.equal(files[0].name, 'public-atlas-' + digest + '.json', 'Aggregate name and exact contents must match')
-  assert.equal(files[0].name, 'public-atlas-00c3a51f88cb3193.json', 'The release must retain the exact approved 2.0.2 aggregate')
+  assert.equal(files[0].name, 'public-atlas-f188d5999fdb2893.json', 'Match the audited plant measurements and official drawing layer')
   atlas = JSON.parse(bytes)
+  assert.deepEqual(atlas.plants, audited.plants)
+  assert.deepEqual(atlas.palm, audited.palm)
+  const totals = r => r.map(({id, name, total}) => [id, name, total])
+  assert.deepEqual(totals(atlas.regions), totals(audited.regions))
   index = await readFile(new URL('index.html', dist), 'utf8')
 })
 
@@ -50,7 +55,7 @@ test('the reader build contains only the page, checked aggregate, reader assets,
   }
   for (const ext of ['.js', '.css', '.woff2']) assert.ok(assets.some(file => file.name.endsWith(ext)), 'Missing reader asset type: ' + ext)
   for (const [output, original] of [
-    ['BOUNDARIES.txt', 'public/data/BOUNDARIES.txt'], ['OFL.txt', 'node_modules/@fontsource/ibm-plex-sans-arabic/LICENSE'], ['favicon.svg', 'public/favicon.svg'],
+    ['BOUNDARIES.txt', 'public/data/SAUDI-REGIONS.txt'], ['OFL.txt', 'node_modules/@fontsource/ibm-plex-sans-arabic/LICENSE'], ['favicon.svg', 'public/favicon.svg'],
   ]) {
     assert.deepEqual(await readFile(new URL(output, dist)), await readFile(new URL(original, projectRoot)), 'Unexpected contents of ' + output)
   }
@@ -67,7 +72,7 @@ test('the reader build contains only the page, checked aggregate, reader assets,
       assert.equal(url.origin, new URL(indexUrl).origin, 'External script, stylesheet or image')
       assert.ok(url.pathname === '/favicon.svg' || url.pathname.startsWith('/assets/') && names.has(url.pathname.slice('/assets/'.length)), 'Unshipped resource: ' + url.pathname)
     }
-    const official = new Set(['https://www.geoboundaries.org/', 'https://www.openstreetmap.org/copyright'])
+    const official = new Set(['https://datasaudi.sa/ar'])
     for (const link of doc.querySelectorAll('a[href]')) {
       const href = link.getAttribute('href')
       assert.ok(href.startsWith('#') || official.has(href), 'Unexpected public page link: ' + href)
@@ -95,7 +100,6 @@ test('only the audited five UUIDs have a view, and their public media exactly ma
     assert.equal(row.scientificName, scientificName)
     assert.ok(Object.keys(row.coverage).length > 0, 'Pilot entry has no map: ' + uuid)
     assert.equal(plantViews.get(uuid).slug, slug)
-    assert.ok(plantViews.get(uuid).feature)
     expectedPaths.push('spins/' + slug + '/')
     files.push('models/' + slug + '.glb')
     for (let frame = 0; frame < 24; frame++) {
@@ -138,14 +142,14 @@ test('only the audited five UUIDs have a view, and their public media exactly ma
   }
 })
 
-test('frame zero is the reviewed dictionary image and all 24 views satisfy the on-demand media budget', async () => {
+test('archived photographic assets retain their dictionary provenance and previous public URLs', async () => {
   const provenance = await json('docs/plant-viewer-provenance.json', projectRoot)
   assert.equal(provenance.revision, 'photo-1')
   assert.deepEqual(provenance.plants.map(p => p.gallery.length), [4, 2, 4, 4, 3])
   for (const plant of provenance.plants) {
     assert.equal(plantViews.get(plant.uuid).slug, plant.slug)
     assert.equal(plant.featuredImage, plant.gallery[0].url)
-    if (plant.slug === 'mangrove') assert.equal(plantViews.get(plant.uuid).sourceNote, plant.featuredImageNote)
+    if (plant.slug === 'mangrove') assert.match(plant.featuredImageNote, /مولّدة بالذكاء الاصطناعي/)
     for (const format of ['webp', 'jpg']) {
       const seen = new Set()
       for (let i = 0; i < 24; i++) {
@@ -217,7 +221,12 @@ test('the embedded button follows the loaded UUID and sense, and a late import c
   }
   const first = Promise.withResolvers()
   const requests = []
+  const modelRequests = []
   t.mock.method(globalThis, 'fetch', async url => {
+    if (new URL(url).pathname.endsWith('.glb')) {
+      modelRequests.push(new URL(url).href)
+      return new Response(null, {status: 503})
+    }
     requests.push(new URL(url).pathname)
     return requests.length === 1 ? first.promise : Response.json(atlas)
   })
@@ -268,6 +277,7 @@ test('the embedded button follows the loaded UUID and sense, and a late import c
       assert.equal(trigger.hidden, false)
     }
     assert.equal(images.length, 0, 'Selecting all five plants must not start fetching frames')
+    assert.deepEqual(modelRequests, [], 'Map selection must not fetch 3D assets')
     const empty = atlas.plants.find(row => !Object.keys(row.coverage).length)
     await select(empty.uuid, null, 'empty')
     assert.equal(trigger.hidden, true)
@@ -280,9 +290,11 @@ test('the embedded button follows the loaded UUID and sense, and a late import c
     await select(acaciaUuid, null, 'ready')
     await map.openPlantView()
     assert.ok(dialog())
-    assert.equal(images.length, 1)
+    assert.equal(images.length, 0)
+    assert.equal(dialog().querySelector('figcaption').textContent, 'رسم نباتي تقريبي')
+    assert.equal(dialog().querySelector('[data-mode], .pv-tabs'), null)
     assert.equal(window.document.head.querySelector('link[rel="stylesheet"]'), null, 'Embedding must not import standalone page styles')
-    assert.equal(images[0].src, new URL('plant-view/spins/acacia/00.webp?v=photo-1', dist).href, 'Use the widget origin, independent of the dictionary host')
+    assert.deepEqual(modelRequests, [new URL('plant-view/models/acacia.glb?v=photo-1', dist).href], 'Open the 3D model directly from the widget origin')
     done = nextState()
     map.setAttribute('uuid', palmUuid)
     assert.equal(dialog(), null, 'Changing an attribute must close the current viewer immediately')
@@ -305,7 +317,7 @@ test('the embedded button follows the loaded UUID and sense, and a late import c
 
 test('the published atlas includes every dictionary identity, with regional counts only', async () => {
   const [catalog, geometry, governorates] = await Promise.all([
-    json('catalog.v2.json', referenceData), json('regions.v1.json', referenceData), json('governorates.v1.json', referenceData),
+    json('catalog.v2.json', referenceData), json('saudi-regions.json', referenceData), json('governorates.v1.json', referenceData),
   ])
   exactKeys(atlas, ['schemaVersion', 'plants', 'regions', 'palm'])
   assert.equal(atlas.schemaVersion, 1)

@@ -31,20 +31,15 @@
 .plant-view-dialog[data-expanded] .pv-restore-icon {display:inline}
 .plant-view-dialog .pv-title {font-size:var(--uds-display-xs-size); line-height:var(--uds-display-xs-line); font-weight:600; color:var(--uds-color-primary-950)}
 .plant-view-dialog .pv-latin {font:italic var(--uds-text-sm-size)/var(--uds-text-sm-line) Georgia,serif; text-align:right; color:var(--uds-color-neutral-600); margin-block-start:var(--uds-space-xs)}
-.plant-view-dialog .pv-tabs {display:inline-flex; flex-wrap:wrap; gap:var(--uds-space-xs); max-inline-size:100%; background:var(--uds-color-neutral-100); padding:var(--uds-space-xs); margin-block:var(--uds-space-xl) var(--uds-space-lg); border-radius:var(--uds-radius-xl)}
-.plant-view-dialog .pv-tabs button {border-color:transparent; background:transparent; padding-inline:var(--uds-space-xl)}
-.plant-view-dialog .pv-tabs button:hover {background:var(--uds-color-neutral-200)}
-.plant-view-dialog .pv-tabs button[aria-pressed="true"] {background:var(--uds-color-primary-800); color:var(--uds-color-white); font-weight:600}
+.plant-view-dialog .pv-head + .pv-figure {margin-block-start:var(--uds-space-lg)}
 .plant-view-dialog .pv-stage {
   position:relative; display:grid; place-items:center; isolation:isolate; overflow:hidden;
   block-size:clamp(13rem,46vh,25rem); block-size:clamp(13rem,46dvh,25rem);
-  background:#faf9f6; border:1px solid var(--uds-color-neutral-200); border-radius:var(--uds-radius-xl);
-  touch-action:pan-y; user-select:none; -webkit-user-select:none; cursor:grab;
+  background:var(--uds-color-neutral-50); border:1px solid var(--uds-color-neutral-200); border-radius:var(--uds-radius-xl);
+  touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab;
 }
-.plant-view-dialog[data-mode="model"] .pv-stage {touch-action:none}
 .plant-view-dialog .pv-stage:active {cursor:grabbing}
-.plant-view-dialog .pv-frame,.plant-view-dialog .pv-frame img,.plant-view-dialog .pv-frame canvas {position:absolute; top:0; left:0; width:100%; height:100%; display:block}
-.plant-view-dialog .pv-frame img {object-fit:contain; pointer-events:none}
+.plant-view-dialog .pv-frame,.plant-view-dialog .pv-frame canvas {position:absolute; top:0; left:0; width:100%; height:100%; display:block}
 .plant-view-dialog .pv-angle {position:absolute; inset-inline-start:var(--uds-space-lg); inset-block-end:var(--uds-space-lg); border:1px solid var(--uds-color-neutral-300); border-radius:var(--uds-radius-full); padding:var(--uds-space-xxs) var(--uds-space-md); background:var(--uds-color-white); color:var(--uds-color-neutral-600); font-size:var(--uds-text-sm-size); font-variant-numeric:tabular-nums; line-height:var(--uds-text-sm-line)}
 .plant-view-dialog figcaption {display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--uds-space-xs) var(--uds-space-lg); margin-block:var(--uds-space-lg) var(--uds-space-xs); font-size:var(--uds-text-sm-size); line-height:var(--uds-text-sm-line)}
 .plant-view-dialog .pv-type {font-weight:600; color:var(--uds-color-primary-900)}
@@ -53,11 +48,11 @@
 .plant-view-dialog .pv-controls button:not(.pv-reset) {font-size:var(--uds-text-xl-size); font-family:Arial,sans-serif; padding-inline:var(--uds-space-md)}
 .plant-view-dialog .pv-reset {margin-inline-start:auto}
 .plant-view-dialog .pv-reset-symbol {display:none}
-.plant-view-dialog .pv-status:not(:empty), .plant-view-dialog .pv-retry:not([hidden]) {margin-block-start:var(--uds-space-md)}
+.plant-view-dialog .pv-feedback {position:relative; display:grid; justify-items:center; gap:var(--uds-space-md); text-align:center; padding-inline:var(--uds-space-lg)}
+.plant-view-dialog .pv-controls button:disabled {color:var(--uds-color-neutral-500); cursor:default; background:var(--uds-color-white)}
 @media(max-width:600px) {
   .plant-view-dialog {padding:var(--uds-space-xl); border-radius:var(--uds-radius-2xl); inline-size:calc(100% - var(--uds-space-xl))}
   .plant-view-dialog .pv-stage {block-size:clamp(13rem,42vh,21rem);block-size:clamp(13rem,42dvh,21rem)}
-  .plant-view-dialog .pv-tabs button {padding-inline:var(--uds-space-lg)}
   .plant-view-dialog .pv-head {flex-wrap:wrap; gap:var(--uds-space-md)}
   .plant-view-dialog .pv-head-actions {margin-inline-start:auto}
 }
@@ -81,9 +76,7 @@ dialog.plant-view-dialog[open][data-expanded] {
 .plant-view-dialog[data-expanded] .pv-figure {display:flex; flex-direction:column; flex:1 1 0%; min-block-size:min(10rem,38vh)}
 .plant-view-dialog[data-expanded] .pv-stage {flex:1 1 auto; block-size:auto; min-block-size:min(8rem,30vh)}
 .plant-view-dialog[data-expanded] figcaption {display:block; margin-block:var(--uds-space-xs) 0}
-.plant-view-dialog[data-expanded] .pv-type {margin-inline-end:var(--uds-space-md)}
-.plant-view-dialog[data-expanded] .pv-controls,.plant-view-dialog[data-expanded] .pv-status:not(:empty) {margin:0}
-.plant-view-dialog[data-expanded] .pv-status:empty {position:absolute}
+.plant-view-dialog[data-expanded] .pv-controls,.plant-view-dialog[data-expanded] .pv-head + .pv-figure {margin:0}
 @media (max-width:600px), (orientation:landscape) and (max-height:600px) {
   dialog.plant-view-dialog[open][data-expanded] {--pv-inset:var(--uds-space-md)}
   .plant-view-dialog[data-expanded] .pv-tip {
@@ -100,4 +93,3 @@ dialog.plant-view-dialog[open][data-expanded] {
 @media (orientation:landscape) and (max-height:600px) {
   .plant-view-dialog[data-expanded] .pv-head > :first-child {display:flex; align-items:baseline; flex-wrap:wrap; gap:var(--uds-space-md)}
 }
-@media(forced-colors:active) {.plant-view-dialog .pv-tabs button[aria-pressed="true"] {border:2px solid Highlight}}

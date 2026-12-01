@@ -3,16 +3,6 @@ import { presentAreaName } from './area-name.js'
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const OVERVIEW = [110, 0, 590, 500]
 const MAX_ZOOM = 32
-const LABEL_POSITIONS = { 'SA-09': [343.2, 453.7], 'SA-11': [313, 368] }
-// Mainland anchor points in the reader's ADM1 projection. Neighbouring names
-// sit on separate rows in the country overview, including on narrow phones.
-const REGION_LABEL_ANCHORS = {
-  'SA-01': [420, 279], 'SA-02': [306.3, 323], 'SA-03': [271, 242],
-  'SA-04': [555, 322], 'SA-05': [359.3, 197.5], 'SA-06': [312, 161],
-  'SA-07': [201, 127], 'SA-08': [356, 92], 'SA-09': [346, 459],
-  'SA-10': [442, 426], 'SA-11': [314, 360], 'SA-12': [248, 57],
-  'SA-14': [352, 393],
-}
 let instance = 0
 
 // Administrative drawing geometry only. Observation coordinates are never read.
@@ -31,13 +21,6 @@ function pathBounds(path) {
   return xs.length ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null
 }
 const intersects = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
-
-function regionLabelAnchor(area, bounds) {
-  const anchor = REGION_LABEL_ANCHORS[area.id]
-  if (bounds && anchor && anchor[0] >= bounds[0] && anchor[0] <= bounds[2] && anchor[1] >= bounds[1] && anchor[1] <= bounds[3]) return anchor
-  return area.label
-}
-
 
 /** Each hit target keeps its original administrative boundary while the reader-facing face lifts above it. */
 export function mountMap(container, areas, callbacks = {}, { editorView = false } = {}) {
@@ -119,9 +102,7 @@ export function mountMap(container, areas, callbacks = {}, { editorView = false 
     const path = svg(document, 'path', { class: 'flora-map-area flora-map-' + level, 'data-area': area.id, 'data-level': level, d: area.path, 'fill-rule': 'evenodd', role: 'img', tabindex: '-1' })
     path.setAttribute(level === 'region' ? 'data-region' : 'data-governorate', area.id)
     const bounds = pathBounds(area.path)
-    const [x, y] = editorView
-      ? (level === 'region' && LABEL_POSITIONS[area.id]) || area.label
-      : regionLabelAnchor(area, bounds)
+    const [x, y] = area.label
     const label = svg(document, 'text', {
       class: 'flora-map-label', x, y, 'text-anchor': 'middle', 'dominant-baseline': 'middle',
     }, editorView ? area.name : presentAreaName(area))

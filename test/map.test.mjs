@@ -4,7 +4,7 @@ import test from 'node:test'
 import { JSDOM } from 'jsdom'
 import { mountMap } from '../src/map.js'
 
-const regions = JSON.parse(await readFile(new URL('../public/data/regions.v1.json', import.meta.url), 'utf8'))
+const regions = JSON.parse(await readFile(new URL('../public/data/saudi-regions.json', import.meta.url), 'utf8'))
 const overview = [110, 0, 590, 500]
 // Synthetic rectangles exercise rendering, not real Saudi geography or sightings.
 const testAreas = [

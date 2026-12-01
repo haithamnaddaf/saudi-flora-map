@@ -3,7 +3,6 @@ import { presentAreaName } from './presentation.js'
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const OVERVIEW = [110, 0, 590, 500]
 const MAX_ZOOM = 32
-const LABEL_POSITIONS = { 'SA-09': [343.2, 453.7], 'SA-11': [313, 368] }
 let instance = 0
 
 // Administrative drawing geometry only. Observation coordinates are never read.
@@ -64,7 +63,7 @@ export function mountMap(container, areas, callbacks = {}) {
     const level = area.level === 'governorate' ? 'governorate' : 'region'
     const path = svg(document, 'path', { class: 'flora-map-area flora-map-' + level, 'data-area': area.id, 'data-level': level, d: area.path, 'fill-rule': 'evenodd', role: 'img', tabindex: '-1' })
     path.setAttribute(level === 'region' ? 'data-region' : 'data-governorate', area.id)
-    const [x, y] = (level === 'region' && LABEL_POSITIONS[area.id]) || area.label
+    const [x, y] = area.label
     const label = svg(document, 'text', { class: 'flora-map-label', x, y, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, area.name)
     ;(level === 'region' ? regions : governorates).append(path)
     labels.append(label)

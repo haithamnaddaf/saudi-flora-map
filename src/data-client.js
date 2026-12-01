@@ -189,6 +189,11 @@ export function loadRegions(base = DEFAULT_DATA_URL) {
   return loadJSON(new URL('regions.v1.json', getDataBase(base)).href, validateRegions, indexCache, INDEX_CACHE_LIMIT)
 }
 
+// The display layer belongs to this widget even when evidence is hosted elsewhere.
+export function loadSaudiRegions() {
+  return loadJSON(new URL('saudi-regions.json', getDataBase()).href, validateRegions, indexCache, INDEX_CACHE_LIMIT)
+}
+
 export function loadGovernorates(base = DEFAULT_DATA_URL) {
   return loadJSON(new URL('governorates.v1.json', getDataBase(base)).href, validateGovernorates, indexCache, INDEX_CACHE_LIMIT)
 }

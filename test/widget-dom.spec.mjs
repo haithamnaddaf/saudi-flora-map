@@ -78,7 +78,7 @@ test('production widget resolves one UUID into named governorates and regional f
     assert.equal(map.mapAvailable, true)
     assert.equal(map.getAttribute('data-map-available'), 'true')
     assert.equal(root(map).querySelector('.map-stage').hidden, false)
-    assert.deepEqual(f.requests.sort(), ['plants/' + ARAK + '.json', 'spatial/' + ARAK + '.json', 'regions.v1.json', 'governorates.v1.json'].sort())
+    assert.deepEqual(f.requests.sort(), ['plants/' + ARAK + '.json', 'spatial/' + ARAK + '.json', 'saudi-regions.json', 'governorates.v1.json'].sort())
     root(map).querySelector('[data-region-button="SA-02"]').click()
     assert.equal(root(map).querySelector('.source-card').hidden, false)
     assert.ok([...root(map).querySelectorAll('.source-card a')].some(a => a.href === 'https://ncvc.gov.sa/ar/digitalKnowledge/PlantDiversity/Pages/Salvadora-Persica-L.aspx'))
@@ -185,7 +185,7 @@ test('switching a mapped plant to an unavailable UUID hides the old map during l
 })
 
 test('a known unavailable plant does not become a boundary-load error', async () => {
-  const f = await fixture({ failures: { 'regions.v1.json': 404 } })
+  const f = await fixture({ failures: { 'saudi-regions.json': 404 } })
   try {
     const map = f.mount(HELD); await f.ready(map)
     assert.equal(root(map).querySelector('.empty-state p').textContent, 'غير متوفر')
@@ -213,7 +213,7 @@ test('two components share immutable geometry while their selections and lifecyc
     root(a).querySelector('[data-region-button="SA-02"]').click()
     assert.equal(root(a).querySelector('.source-card').hidden, false)
     assert.equal(root(b).querySelector('.source-card').hidden, true)
-    assert.equal(f.requests.filter(path => path === 'regions.v1.json').length, 1)
+    assert.equal(f.requests.filter(path => path === 'saudi-regions.json').length, 1)
     assert.equal(f.requests.filter(path => path === 'governorates.v1.json').length, 1)
     a.remove(); f.window.document.body.append(a); await f.ready(a)
     assert.equal(root(a).querySelectorAll('svg.flora-regions-map').length, 1)
@@ -248,7 +248,7 @@ test('Al Wajh owns its original observation references and does not borrow evide
 })
 
 test('missing boundary assets expose a data retry instead of claiming the UUID is unknown', async () => {
-  const f = await fixture({ failures: { 'regions.v1.json': 404 } })
+  const f = await fixture({ failures: { 'saudi-regions.json': 404 } })
   try {
     const map = f.mount(ARAK); await f.ready(map)
     assert.match(root(map).querySelector('.map-status').textContent, /تعذر تحميل/)

@@ -1,10 +1,7 @@
 export const plantViews = new Map([
-  ['2e616c6d-d044-4ef3-981c-99b358724605', { slug: 'palm', feature: 'جذوع متجاورة يعلوها سعف ريشي كثيف.' }],
-  ['75778c46-c2eb-433b-9880-54a755d54042', { slug: 'acacia', feature: 'أغصان رفيعة متشابكة تحمل أشواكًا طويلة فاتحة اللون.' }],
-  ['bcd2ef39-7f1c-457d-8aa2-ce422c96f17d', {
-    slug: 'mangrove', feature: 'شجيرة ساحلية كثيفة بأوراق بيضوية متقابلة.',
-    sourceNote: 'صورة تقريبية مولّدة بالذكاء الاصطناعي بحسب المعجم.',
-  }],
-  ['c3437b95-de08-4c35-bdcd-2429b81d3746', { slug: 'adenium', initialPitch: 20, feature: 'شجيرة منخفضة بأوراق خضراء وزهرة وردية عند طرف أحد الأغصان.' }],
-  ['0eb38a71-2f5a-494d-890b-2a38b2d95014', { slug: 'lavender', feature: 'سنابل داكنة تعلوها قنابات بنفسجية.' }],
+  ['2e616c6d-d044-4ef3-981c-99b358724605', { slug: 'palm' }],
+  ['75778c46-c2eb-433b-9880-54a755d54042', { slug: 'acacia' }],
+  ['bcd2ef39-7f1c-457d-8aa2-ce422c96f17d', { slug: 'mangrove' }],
+  ['c3437b95-de08-4c35-bdcd-2429b81d3746', { slug: 'adenium', initialPitch: 20 }],
+  ['0eb38a71-2f5a-494d-890b-2a38b2d95014', { slug: 'lavender' }],
 ])
