@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/flora-viewer-browsers.yml'
       - 'test/viewer-engines.mjs'
+      - 'test/sidr-anatomy-browser.mjs'
       - 'reader/**'
       - 'public/plant-view/**'
       - 'public/data/saudi-regions.json'
@@ -47,6 +48,8 @@ jobs:
         run: npx --no-install playwright install --with-deps ${{ matrix.browser }}
       - name: Exercise the locally served public reader
         run: node test/viewer-engines.mjs ${{ matrix.browser }}
+      - name: Exercise the thorny sidr dissection
+        run: node test/sidr-anatomy-browser.mjs ${{ matrix.browser }}
       - name: Retain the regional map and native-size, zoomed and expanded model views
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4

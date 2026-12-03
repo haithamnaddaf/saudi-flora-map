@@ -147,3 +147,21 @@ document.getElementById('plant-distribution')
 تخفي `mapAvailable=false` مساحة الرسم داخليًا تلقائيًا. إذا أضاف تطبيق سوار عنوانًا أو إطارًا خارجيًا، يستعمل الحالة نفسها لإخفائه أيضًا، مع إبقاء المكوّن متصلًا لاستقبال UUID صالح لاحقًا. لا يُفترض أن لكل UUID خريطة، ولا أن وجود اسم علمي صحيح يثبت موقعًا سعوديًا. «غير متوفر» تصف إتاحة الخريطة الحالية ولا تنفي وجود النبات في المملكة.
 
 الحركات قصيرة للتحديد وفتح البطاقة، وتُلغى عند طلب تقليل الحركة. لا دبابيس ولا نبض مستمر في العرض الحالي. التظليل يعتمد على أسماء المصادر، والخريطة التنبؤية ليست جزءًا من التنفيذ أو عقد البيانات الحالي.
+
+<a id="plant-model-links"></a>
+
+## روابط المجسّمات السبعة
+
+| النبتة | صفحة العرض للزائر | رابط الملف إذا كان حقل سوار يطلب GLB |
+| --- | --- | --- |
+| نخيل التمر | [استعراض نخيل التمر](https://siwar-flora-map-review.haithamsn.chatgpt.site/?uuid=2e616c6d-d044-4ef3-981c-99b358724605) | [palm.glb](https://siwar-flora-map-review.haithamsn.chatgpt.site/plant-view/models/palm.glb) |
+| الأكاسيا الشائكة | [استعراض الأكاسيا الشائكة](https://siwar-flora-map-review.haithamsn.chatgpt.site/?uuid=75778c46-c2eb-433b-9880-54a755d54042) | [acacia.glb](https://siwar-flora-map-review.haithamsn.chatgpt.site/plant-view/models/acacia.glb) |
+| مانجروف أبيض | [استعراض مانجروف أبيض](https://siwar-flora-map-review.haithamsn.chatgpt.site/?uuid=bcd2ef39-7f1c-457d-8aa2-ce422c96f17d) | [mangrove.glb](https://siwar-flora-map-review.haithamsn.chatgpt.site/plant-view/models/mangrove.glb) |
+| العدنة | [استعراض العدنة](https://siwar-flora-map-review.haithamsn.chatgpt.site/?uuid=c3437b95-de08-4c35-bdcd-2429b81d3746) | [adenium.glb](https://siwar-flora-map-review.haithamsn.chatgpt.site/plant-view/models/adenium.glb) |
+| الضرم | [استعراض الضرم](https://siwar-flora-map-review.haithamsn.chatgpt.site/?uuid=0eb38a71-2f5a-494d-890b-2a38b2d95014) | [lavender.glb](https://siwar-flora-map-review.haithamsn.chatgpt.site/plant-view/models/lavender.glb) |
+| برشومي (التين الشوكي) | [استعراض برشومي (التين الشوكي)](https://siwar-flora-map-review.haithamsn.chatgpt.site/?uuid=a29bd48b-4cab-4ac9-851d-ef702fb3bdd9) | [prickly-pear.glb](https://siwar-flora-map-review.haithamsn.chatgpt.site/plant-view/models/prickly-pear.glb) |
+| الخزامى البرّية | [استعراض الخزامى البرّية](https://siwar-flora-map-review.haithamsn.chatgpt.site/?uuid=f4fed0ca-96e4-4b9c-9474-e6e94f619a1a) | [khuzama.glb](https://siwar-flora-map-review.haithamsn.chatgpt.site/plant-view/models/khuzama.glb) |
+
+## تشريح السدر الشوكي
+
+يفتح [رابط العرض التعليمي](https://siwar-flora-map-review.haithamsn.chatgpt.site/?uuid=93d8965c-96bf-4874-887d-09f126d12a8c&view=anatomy) النافذة مباشرة. تعرض صفحة المدخل العادية زر «استكشف أجزاء السدر الشوكي». يعتمد العرض التشريحي على هوية المدخل والمعنى، ويظل متاحًا عند غياب سجلات الانتشار لهذا المدخل. يحمل كل جزء رابط مصدره في بطاقة الشرح. [المراجع وتفاصيل التفاعل](sidr-anatomy.md)

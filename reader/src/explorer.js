@@ -9,6 +9,7 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
   let catalog
   let searchSequence = 0
   let releasePicker = null
+  let anatomyRequest = ''
 
   function closePicker() {
     if (releasePicker) {
@@ -27,13 +28,15 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
     const senses = params.getAll('senseId')
     const uuid = ids.length > 1 || senses.length > 1 || (!ids.length && senses.length) ? 'invalid-context' : ids[0] || ''
     const metric = params.get('metric') === 'trees' ? 'trees' : 'distribution'
+    anatomyRequest = !editorPreview && params.get('view') === 'anatomy' ? uuid : ''
     map.setPlant(uuid || (!embed && defaultUuid) || null, senses[0] || null, metric)
     el('examples').hidden = Boolean(uuid) || embed
   }
 
   function selectPlant(uuid, metric = 'distribution') {
     const url = new URL(location.href)
-    for (const key of ['entryId', 'senseId', 'uuid', 'metric']) url.searchParams.delete(key)
+    anatomyRequest = ''
+    for (const key of ['entryId', 'senseId', 'uuid', 'metric', 'view']) url.searchParams.delete(key)
     url.searchParams.set('uuid', uuid)
     if (metric === 'trees') url.searchParams.set('metric', metric)
     history.replaceState(null, '', url)
@@ -135,6 +138,10 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
     closeAttributionIfIdle()
   })
   map.addEventListener('flora-map:state', event => {
+    if (anatomyRequest && event.detail.uuid === anatomyRequest && map.hasAnatomy) {
+      anatomyRequest = ''
+      map.openPlantView()
+    }
     attribution.hidden = !event.detail.mapAvailable
     if (attribution.hidden) {
       attributionHovered = attributionPinned = false

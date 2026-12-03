@@ -10,6 +10,7 @@ import {
 
 // Resolve against the installed widget module even when the dictionary has another origin.
 const plantViewDirectory = '../plant-view/'
+const thornySidrId = '93d8965c-96bf-4874-887d-09f126d12a8c'
 
 export class SaudiFloraMap extends HTMLElement {
   static observedAttributes = ['uuid', 'sense-id']
@@ -66,6 +67,7 @@ export class SaudiFloraMap extends HTMLElement {
   get uuid() { return this.getAttribute('uuid') || '' }
   set uuid(value) { value ? this.setAttribute('uuid', value) : this.removeAttribute('uuid') }
   get mapAvailable() { return this.state === 'ready' }
+  get hasAnatomy() { return this.plant?.uuid === thornySidrId && (this.state === 'empty' || this.mapAvailable) }
 
   setPlant(uuid, senseId = null, metric = 'distribution') {
     const changed = this.uuid !== (uuid || '') || this.getAttribute('sense-id') !== (senseId || null)
@@ -119,9 +121,10 @@ export class SaudiFloraMap extends HTMLElement {
     this.$('#flora-heading').textContent = this.plant?.name || 'خريطة النبات'
     this.$('.scientific').textContent = ready ? this.plant.scientificName : ''
     this.$('.metric-choice').hidden = !ready || !this.census
-    const hasView = ready && plantViews.has(this.plant.uuid)
-    this.$('.map-heading-actions').hidden = !ready || (!hasView && !this.census)
-    if (ready) this.$('.plant-view-trigger').hidden = !hasView
+    const hasView = this.hasAnatomy || (ready && plantViews.has(this.plant.uuid))
+    this.$('.map-heading-actions').hidden = !hasView && !(ready && this.census)
+    this.$('.plant-view-trigger span').textContent = this.hasAnatomy ? 'استكشف أجزاء السدر الشوكي' : 'استعراض ثلاثي الأبعاد للنبتة'
+    if (hasView) this.$('.plant-view-trigger').hidden = false
     else this.dismissPlantView()
     this.$('.map-status').textContent = message
     this.$('.empty-state p').textContent = message
@@ -142,14 +145,15 @@ export class SaudiFloraMap extends HTMLElement {
   async openPlantView() {
     const trigger = this.$('.plant-view-trigger')
     const view = plantViews.get(this.plant?.uuid)
-    if (!this.isConnected || !this.mapAvailable || !view || trigger.hidden || this.viewer || trigger.hasAttribute('aria-busy')) return
+    const anatomy = this.hasAnatomy
+    if (!this.isConnected || (!anatomy && (!this.mapAvailable || !view)) || trigger.hidden || this.viewer || trigger.hasAttribute('aria-busy')) return
     const request = this.sequence
     const status = this.$('.plant-view-status')
     trigger.setAttribute('aria-busy', 'true')
     trigger.setAttribute('aria-disabled', 'true')
     status.textContent = 'جارٍ فتح استعراض النبات…'
     try {
-      const { openPlantViewer } = await import('./plant-viewer.js')
+      const { openPlantViewer } = anatomy ? await import('./sidr-viewer.js') : await import('./plant-viewer.js')
       if (request !== this.sequence || !this.isConnected) return
       const { name, scientificName } = this.plant
       status.textContent = ''
@@ -204,7 +208,7 @@ export class SaudiFloraMap extends HTMLElement {
       } else {
         this.plant = plant
         if (Object.keys(plant.coverage).length) this.showPlant(atlas)
-        else this.setState('empty', 'غير متوفر')
+        else this.setState('empty', plant.uuid === thornySidrId ? 'لا تتوفر بيانات انتشار لهذا المدخل.' : 'غير متوفر')
       }
     } catch {
       if (request !== this.sequence || !this.isConnected) return
