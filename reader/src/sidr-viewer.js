@@ -3,7 +3,6 @@ import { anatomyPlants, anatomyFor } from './anatomy-plants.js'
 import { gardenProfiles } from './garden-profiles.js'
 import { mountGarden } from './garden-field.js'
 import { createSidrRenderer } from './sidr-renderer.js'
-import { placeFieldCard } from './sidr-picking.js'
 
 let nextId = 0
 const homeAngles = { tree: 5, root: 4, stem: 23, twig: 6, leaf: 3, flower: 7, corolla: 7, fruit: 7, seed: 4 }
@@ -39,12 +38,14 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       </div>
     </header>
     <section class="sidr-drawing" aria-label="استكشاف أجزاء النبات">
-      <div class="sidr-viewport" tabindex="0" role="group" aria-label="تدوير النبات وتحديد أجزائه" aria-describedby="${prefix}-tip">
-        <div class="sidr-landscape" role="group" aria-label="السدر الشوكي ونخيل التمر والخزامى البرّية في وادٍ سعودي"></div>
-        <span data-ground-shadow aria-hidden="true" hidden></span>
-        <canvas class="sidr-canvas" role="img"></canvas>
-        <span class="sidr-caption">رسم نباتي تقريبي</span>
-        <span data-glow aria-hidden="true" hidden></span>
+      <div class="sidr-scene-frame">
+        <div class="sidr-viewport" tabindex="0" role="group" aria-label="تدوير النبات وتحديد أجزائه" aria-describedby="${prefix}-tip">
+          <div class="sidr-landscape" role="group" aria-label="السدر الشوكي ونخيل التمر والخزامى البرّية في وادٍ سعودي"></div>
+          <span data-ground-shadow aria-hidden="true" hidden></span>
+          <canvas class="sidr-canvas" role="img"></canvas>
+          <span class="sidr-caption">رسم نباتي تقريبي</span>
+          <span data-glow aria-hidden="true" hidden></span>
+        </div>
         <section class="sidr-info" id="${prefix}-card" data-sidr-card hidden aria-labelledby="${prefix}-part-title">
           <div class="sidr-card-head"><div><h3 data-part-title id="${prefix}-part-title"></h3><p data-part-term lang="la" dir="ltr"></p></div>
             <button type="button" data-act="dismiss" class="sidr-icon" aria-label="إغلاق بطاقة الجزء" title="إغلاق بطاقة الجزء">×</button></div>
@@ -88,6 +89,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   const stage = get('.sidr-viewport'),
     parts = get('.sidr-parts'),
     card = get('[data-sidr-card]')
+  const frame = get('.sidr-scene-frame')
   const picture = get('.sidr-landscape'), plantSelect = get('[data-anatomy-plant]')
   const glow = get('[data-glow]'),
     sceneSelect = get('[data-sidr-scene]')
@@ -180,15 +182,12 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   }
   function positionCard() {
     if (card.hidden) return
-    const anchor = origin || locate(current()?.id) || [stage.clientWidth / 2, stage.clientHeight / 2]
-    const w = stage.clientWidth,
-      h = stage.clientHeight
-    const beside = anchor[0] + 16 + card.offsetWidth <= w - 8 || anchor[0] - 16 - card.offsetWidth >= 8
-    const room = beside ? h - 16 : Math.max(anchor[1], h - anchor[1]) - 24
-    card.style.maxHeight = Math.max(64, room) + 'px'
-    const [x, y] = placeFieldCard(w, h, card.offsetWidth, card.offsetHeight, anchor)
-    card.style.left = x + 'px'
-    card.style.top = y + 'px'
+    const [x, y] = origin || locate(current()?.id) || [stage.clientWidth / 2, stage.clientHeight / 2]
+    const anchorY = stage.clientTop + Math.max(0, Math.min(stage.clientHeight, y))
+    const bottom = Math.min(window.innerHeight, dialog.getBoundingClientRect().bottom)
+    card.style.setProperty('--sidr-point-x', (stage.clientLeft + x) + 'px')
+    card.style.setProperty('--sidr-point-y', anchorY + 'px')
+    card.style.setProperty('--sidr-room', (bottom - stage.getBoundingClientRect().top - anchorY) + 'px')
   }
   function queueLayout() {
     if (layoutFrame || closed) return
@@ -275,11 +274,22 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       if (!card.matches(':hover') && !card.contains(dialog.getRootNode().activeElement)) leaveHover()
     }, 190)
   }
+  function onPathToCard([x, y]) {
+    if (!origin || card.hidden || y <= origin[1] || y + stage.clientTop > card.offsetTop) return false
+    return Math.abs(x - origin[0]) <= glow.offsetWidth + (y - origin[1]) / 2
+  }
   function hoverAt(hit, point) {
     const token = hit && hit.key + '/' + hit.id
     if (suppressedHover && token === suppressedHover) return
     suppressedHover = null
     if (!hit) {
+      // Keep a slow pointer crossing empty space below an organ connected to
+      // its card, including the gap outside the clipped picture.
+      if (preview && onPathToCard(point)) {
+        stopTimer()
+        setGlow(origin)
+        return
+      }
       setGlow(null)
       delayedLeave()
       return
@@ -291,14 +301,11 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     setGlow(point)
     renderer?.hover(id)
     if (preview?.id === id || (!preview && selected?.id === id)) {
-      if (preview && origin && Math.hypot(point[0] - origin[0], point[1] - origin[1]) > 60) {
-        // Leave the bubble still while the pointer travels to it; follow a long sweep across a broad canopy.
-        const dx = Math.max(card.offsetLeft - point[0], point[0] - card.offsetLeft - card.offsetWidth, 0)
-        const dy = Math.max(card.offsetTop - point[1], point[1] - card.offsetTop - card.offsetHeight, 0)
-        if (Math.hypot(dx, dy) > 45) {
-          origin = point
-          queueLayout()
-        }
+      // Keep the short, downward path into the interactive card open. A move
+      // across or up the same organ should bring its definition along.
+      if (!onPathToCard(point)) {
+        origin = point
+        queueLayout()
       }
       return
     }
@@ -485,7 +492,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       lock = null
     }
     renderer?.resize()
-    queueLayout()
+    onResize()
   }
   function cleanup() {
     if (closed) return
@@ -667,7 +674,10 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     updateCard()
     announce(get('[data-translation]').textContent)
   })
-  card.addEventListener('pointerenter', stopTimer)
+  card.addEventListener('pointerenter', () => {
+    stopTimer()
+    if (current()) setGlow(origin || locate(current().id))
+  })
   card.addEventListener('pointerleave', () => {
     if (preview) delayedLeave()
   })
@@ -717,7 +727,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     stage.setPointerCapture?.(e.pointerId)
     if (e.pointerType === 'mouse') stage.focus({ preventScroll: true })
   })
-  stage.addEventListener('pointermove', (e) => {
+  frame.addEventListener('pointermove', (e) => {
     if (card.contains(e.target) || !e.isPrimary) return
     const [x, y] = coords(e)
     if (!pointer || pointer.key !== e.pointerId) {
@@ -770,6 +780,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       } else {
         if (plantKey !== specimen.key) configureSpecies(anatomyPlants.find(item => item.key === plantKey))
         pin(id, coords(e))
+        if (e.pointerType === 'touch') revealCard()
       }
     }
     else {
@@ -781,8 +792,9 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   stage.addEventListener('pointerup', (e) => finish(e))
   stage.addEventListener('pointercancel', (e) => finish(e, true))
   stage.addEventListener('lostpointercapture', (e) => finish(e, true))
-  stage.addEventListener('pointerleave', (e) => {
+  frame.addEventListener('pointerleave', (e) => {
     if (!pointer && (e.pointerType === 'mouse' || e.pointerType === 'pen')) {
+      if (card.contains(e.relatedTarget)) return
       suppressedHover = null
       if (!selected || preview) setGlow(null)
       delayedLeave()
@@ -821,10 +833,11 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   function onResize() {
     field?.layout()
     pinnedAt = origin = null
-    if (selected && !preview) setGlow(locate(selected.id))
+    if (current()) setGlow(locate(current().id))
     queueLayout()
   }
   window.addEventListener('resize', onResize)
+  dialog.addEventListener('scroll', queueLayout, { passive: true })
   if (typeof ResizeObserver === 'function') {
     cardObserver = new ResizeObserver(() => {
       field?.layout()

@@ -24,19 +24,3 @@ export function pickLandscape(frame, regions, x, y) {
   }
   return null
 }
-
-// Prefer the side with room. On small screens use the space above/below the touched point.
-export function placeFieldCard(width, height, cardWidth, cardHeight, [x, y]) {
-  const margin = 8,
-    gap = 16
-  const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
-  let left, top
-  if (x + gap + cardWidth <= width - margin || x - gap - cardWidth >= margin) {
-    left = x + gap + cardWidth <= width - margin ? x + gap : x - cardWidth - gap
-    top = y - Math.min(cardHeight * 0.36, 56)
-  } else {
-    left = x - cardWidth / 2
-    top = height - y > y ? y + gap : y - cardHeight - gap
-  }
-  return [clamp(left, margin, width - cardWidth - margin), clamp(top, margin, height - cardHeight - margin)]
-}

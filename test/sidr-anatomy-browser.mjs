@@ -214,10 +214,9 @@ async function pointsAtTerm({card, glow}, position, scene, id, specimen = exampl
   assert.ok(Math.hypot(rect.x + rect.width / 2 - position.x, rect.y + rect.height / 2 - position.y) < 7,
     'The center of the glow must coincide with the exact pointer location')
   const note = await card.boundingBox()
-  const distanceX = Math.max(note.x - position.x, 0, position.x - note.x - note.width)
-  const distanceY = Math.max(note.y - position.y, 0, position.y - note.y - note.height)
-  const distance = Math.hypot(distanceX, distanceY)
-  assert.ok(distance >= 4 && distance < 105, 'The card must sit near the selected surface, keeping the glow and the surface itself visible')
+  const gap = note.y - position.y
+  assert.ok(gap >= 20 && gap <= 42, 'The definition must open below the pointer or touch, with room for the glow (gap ' + gap + ')')
+  assert.ok(note.x <= position.x + 1 && note.x + note.width >= position.x - 1, 'The card must align horizontally with the indicated organ')
   const viewport = await card.page().viewportSize()
   assert.ok(note.x >= -1 && note.x + note.width <= viewport.width + 1 && note.y >= -1 && note.y + note.height <= viewport.height + 1,
     'The entire definition should remain readable without scrolling away from the part')
@@ -732,6 +731,45 @@ for (const width of [1280, 390, 320]) {
       }
       assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'All plants must fit without horizontal page scrolling')
     }, touch, { width, height: width === 320 ? 568 : 844 })
+  })
+}
+
+for (const touch of [false, true]) {
+  test('a low flower stem keeps its ' + (touch ? 'touch' : 'hover') + ' card below the image edge and reachable', async () => {
+    await inReader(async ({ go, page, dialog, stage, specimen, card, glow, button }) => {
+      await go(khuzama, true)
+      const activate = control => touch ? control.tap() : control.click()
+      await activate(button('expand'))
+      const stem = await photographPoint(specimen('khuzama'), khuzamaHotspots.anchors.stem)
+      const initialFrame = await stage.boundingBox()
+      if (touch) await page.touchscreen.tap(stem.x, stem.y)
+      else await page.mouse.move(stem.x, stem.y)
+      await expect(card.locator('[data-part-title]')).toHaveText(examples.khuzama.scenes.tree.parts.find(p => p.id === 'stem').name)
+      await expect.poll(() => card.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight + 1)).toBe(true)
+      const frame = await stage.boundingBox()
+      const visibleStem = { x: stem.x + frame.x - initialFrame.x, y: stem.y + frame.y - initialFrame.y }
+      await pointsAtTerm({ card, glow }, visibleStem, 'tree', 'stem', examples.khuzama)
+      const box = await card.boundingBox()
+      assert.ok(box.y + box.height > frame.y + frame.height, 'The low card must be free to extend beyond the image')
+      const navigation = await dialog.locator('.sidr-navigation').boundingBox()
+      assert.ok(navigation.y >= box.y + box.height - 1, 'The open card overlaps the controls below the picture')
+      if (!touch) {
+        await page.mouse.move(visibleStem.x, box.y - 3, { steps: 5 })
+        // Pausing in the gap must work even after the usual hover dismissal delay.
+        await new Promise(resolve => setTimeout(resolve, 350))
+        await expect(card).toBeVisible()
+        await page.mouse.move(visibleStem.x, box.y + 5, { steps: 3 })
+        await expect(card).toHaveAttribute('data-part-id', 'stem')
+        await expect(button('translate')).toBeVisible()
+      }
+      await activate(button('translate'))
+      await expect(button('translate')).toHaveAttribute('aria-expanded', 'true')
+      await expect(card.locator('[data-translation]')).toHaveText(examples.khuzama.scenes.tree.parts.find(p => p.id === 'stem').en)
+      const lit = await glow.boundingBox()
+      assert.ok((await card.boundingBox()).y >= lit.y + lit.height, 'Opening a translation moved the text over its organ')
+      await activate(button('dismiss'))
+      await expect(card).toBeHidden()
+    }, touch, touch ? { width: 320, height: 568 } : { width: 1280, height: 860 })
   })
 }
 
