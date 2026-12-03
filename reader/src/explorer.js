@@ -1,3 +1,4 @@
+import { anatomyPlants } from './anatomy-plants.js'
 import { openLegacyModal } from './legacy-modal.js'
 
 export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', editorPreview = false}) {
@@ -10,6 +11,7 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
   let searchSequence = 0
   let releasePicker = null
   let anatomyRequest = ''
+  let gardenOverview = false
 
   function closePicker() {
     if (releasePicker) {
@@ -28,14 +30,18 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
     const senses = params.getAll('senseId')
     const uuid = ids.length > 1 || senses.length > 1 || (!ids.length && senses.length) ? 'invalid-context' : ids[0] || ''
     const metric = params.get('metric') === 'trees' ? 'trees' : 'distribution'
-    anatomyRequest = !editorPreview && params.get('view') === 'anatomy' ? uuid : ''
-    map.setPlant(uuid || (!embed && defaultUuid) || null, senses[0] || null, metric)
-    el('examples').hidden = Boolean(uuid) || embed
+    gardenOverview = !editorPreview && !embed && !ids.length && !senses.length && params.get('view') === 'plants'
+    const entry = gardenOverview ? anatomyPlants[0].uuid : uuid
+    anatomyRequest = !editorPreview && (gardenOverview || params.get('view') === 'anatomy') ? entry : ''
+    map.setPlant(entry || (!embed && defaultUuid) || null, senses[0] || null, metric)
+    el('examples').hidden = Boolean(entry) || embed
+    if (anatomyRequest && map.plant?.uuid === entry && map.uuid === entry && map.getAttribute('sense-id') === (senses[0] || null) && map.hasAnatomy && !map.queued) openRequestedAnatomy()
   }
 
   function selectPlant(uuid, metric = 'distribution') {
     const url = new URL(location.href)
     anatomyRequest = ''
+    gardenOverview = false
     for (const key of ['entryId', 'senseId', 'uuid', 'metric', 'view']) url.searchParams.delete(key)
     url.searchParams.set('uuid', uuid)
     if (metric === 'trees') url.searchParams.set('metric', metric)
@@ -137,11 +143,12 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
     attributionPinned = false
     closeAttributionIfIdle()
   })
+  function openRequestedAnatomy() {
+    anatomyRequest = ''
+    map.openPlantView(true, gardenOverview)
+  }
   map.addEventListener('flora-map:state', event => {
-    if (anatomyRequest && event.detail.uuid === anatomyRequest && map.hasAnatomy) {
-      anatomyRequest = ''
-      map.openPlantView()
-    }
+    if (anatomyRequest && event.detail.uuid === anatomyRequest && map.hasAnatomy) openRequestedAnatomy()
     attribution.hidden = !event.detail.mapAvailable
     if (attribution.hidden) {
       attributionHovered = attributionPinned = false

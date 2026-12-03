@@ -102,8 +102,14 @@ test('only the audited UUIDs have a view, and their public media exactly match t
     ['sidr/wadi-ground.jpg', 250_000],
     ['sidr/wadi-fallback.jpg', 300_000],
   ])
+  landscapeBudgets.set('garden/wadi-small.webp', 65_000)
+  for (const slug of ['sidr', 'palm', 'khuzama']) {
+    landscapeBudgets.set('garden/' + slug + '-small.webp', 70_000)
+    landscapeBudgets.set('garden/' + slug + '-large.webp', 180_000)
+    landscapeBudgets.set('garden/' + slug + '-fallback.png', 90_000)
+  }
   const files = ['orbit.js', ...landscapeBudgets.keys()]
-  const expectedPaths = ['models/', 'spins/', 'sidr/']
+  const expectedPaths = ['models/', 'spins/', 'sidr/', 'garden/']
   for (const [uuid, [slug, scientificName]] of pilot) {
     const row = atlas.plants.find(plant => plant.uuid === uuid)
     assert.equal(row.scientificName, scientificName)

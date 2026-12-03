@@ -15,6 +15,10 @@ const referenceFiles = {
 }
 const viewFiles = ['orbit.js', ...Array.from(plantViews.values(), ({ slug }) => 'models/' + slug + '.glb')]
 viewFiles.push('sidr/wadi-desktop.webp', 'sidr/wadi-mobile.webp', 'sidr/wadi-fallback.jpg', 'sidr/wadi-ground.webp', 'sidr/wadi-ground.jpg')
+viewFiles.push('garden/wadi-small.webp')
+for (const name of ['sidr', 'palm', 'khuzama']) {
+  for (const image of ['small.webp', 'large.webp', 'fallback.png']) viewFiles.push('garden/' + name + '-' + image)
+}
 // Keep the already-published photographs at their original URLs.
 for (const { slug, featuredDelivery } of photoReferences.plants) {
   if (!featuredDelivery) continue

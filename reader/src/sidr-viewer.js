@@ -1,14 +1,12 @@
 import styles from './sidr-viewer.css?inline'
-import { sidrScenes, sidrSources } from './sidr-content.js'
-import { buildSidrScene } from './sidr-geometry.js'
+import { anatomyPlants, anatomyFor } from './anatomy-plants.js'
+import { gardenProfiles } from './garden-profiles.js'
+import { mountGarden } from './garden-field.js'
 import { createSidrRenderer } from './sidr-renderer.js'
-import { sidrLandscape } from './sidr-landscape.js'
-import { imagePoint, landscapeFrame, pickLandscape, placeFieldCard } from './sidr-picking.js'
+import { placeFieldCard } from './sidr-picking.js'
 
 let nextId = 0
 const homeAngles = { tree: 5, root: 4, stem: 23, twig: 6, leaf: 3, flower: 7, corolla: 7, fruit: 7, seed: 4 }
-const fruitLayers = ['skin', 'pulp', 'stone', 'seeds']
-const fruitActions = ['افتح قشرة الثمرة', 'اكشف النواة داخل اللب', 'افتح النواة لترى البذرتين']
 const symbols = {
   'rotate-right': ['↷', 'تدوير يمينًا'],
   'rotate-left': ['↶', 'تدوير يسارًا'],
@@ -18,11 +16,12 @@ const symbols = {
   'zoom-out': ['−', 'تصغير الجزء'],
 }
 
-export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onClose }) {
+export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onClose, initialPointer = null, overview = false }) {
   const doc = trigger.ownerDocument
   const prefix = 'sidr-dissection-' + ++nextId
   const dialog = doc.createElement('dialog')
   dialog.className = 'sidr-dialog'
+  dialog.setAttribute('data-awaiting-input', '')
   dialog.lang = 'ar'
   dialog.dir = 'rtl'
   dialog.setAttribute('aria-modal', 'true')
@@ -31,16 +30,17 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   dialog.setAttribute('data-uds-component', 'modal')
   dialog.innerHTML = `
     <header class="sidr-heading">
-      <div class="sidr-name"><h2 id="${prefix}-title">تشريح السدر الشوكي</h2><p class="sidr-latin" lang="la" dir="ltr"></p></div>
+      <div class="sidr-name"><h2 id="${prefix}-title"></h2><p class="sidr-latin" lang="la" dir="ltr"></p></div>
       <div class="sidr-actions">
+        <label class="sidr-field"><span>النبات</span><select data-anatomy-plant></select></label>
         <label class="sidr-field"><span>المشهد</span><select data-sidr-scene></select></label>
-        <button type="button" data-act="expand" aria-expanded="false">ملء الصفحة</button>
-        <button type="button" data-act="close" class="sidr-icon" aria-label="إغلاق تشريح السدر" title="إغلاق تشريح السدر" autofocus>×</button>
+        <button type="button" data-act="expand" aria-expanded="false" autofocus>ملء الصفحة</button>
+        <button type="button" data-act="close" class="sidr-icon" aria-label="إغلاق تشريح السدر" title="إغلاق تشريح السدر">×</button>
       </div>
     </header>
     <section class="sidr-drawing" aria-label="استكشاف أجزاء النبات">
       <div class="sidr-viewport" tabindex="0" role="group" aria-label="تدوير النبات وتحديد أجزائه" aria-describedby="${prefix}-tip">
-        <picture class="sidr-landscape"><source type="image/webp"><img data-sidr-landscape draggable="false" alt=""></picture>
+        <div class="sidr-landscape" role="group" aria-label="السدر الشوكي ونخيل التمر والخزامى البرّية في وادٍ سعودي"></div>
         <span data-ground-shadow aria-hidden="true" hidden></span>
         <canvas class="sidr-canvas" role="img"></canvas>
         <span class="sidr-caption">رسم نباتي تقريبي</span>
@@ -68,7 +68,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
         </div>
         <div class="sidr-tools" role="group" aria-label="التحكم في المجسّم">
           <button type="button" data-act="model" class="sidr-primary">تدوير المجسّم</button>
-          <button type="button" data-act="fruit">افتح ثمرة النبق</button>
+          <button type="button" data-act="fruit"></button>
           <span class="sidr-camera"></span>
           <button type="button" data-act="assemble">إعادة تجميع النبتة</button>
         </div>
@@ -77,7 +77,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       <div class="sidr-parts" role="group" aria-label="أجزاء المشهد"></div>
     </section>
     <details class="sidr-note"><summary>عن الرسم ومصادره</summary><p data-scene-note></p><p data-landscape-credit></p>
-      <a data-entry-link target="_blank" rel="noopener noreferrer">صور السدر الشوكي الأصلية في معجم سوار</a>
+      <a data-entry-link target="_blank" rel="noopener noreferrer"></a>
       <ul data-scene-sources></ul></details>
     <p role="status" aria-live="polite" class="sidr-status" data-sidr-status></p>`
   const style = doc.createElement('style')
@@ -88,18 +88,18 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   const stage = get('.sidr-viewport'),
     parts = get('.sidr-parts'),
     card = get('[data-sidr-card]')
-  const photo = get('[data-sidr-landscape]'),
-    picture = get('.sidr-landscape')
+  const picture = get('.sidr-landscape'), plantSelect = get('[data-anatomy-plant]')
   const glow = get('[data-glow]'),
     sceneSelect = get('[data-sidr-scene]')
   const languages = get('.sidr-languages'),
     language = get('[data-sidr-language]')
   const details = get('.sidr-note'),
     status = get('[data-sidr-status]')
-  const memory = new Map(Object.keys(sidrScenes).map((id) => [id, new Map()]))
+  let specimen = anatomyFor(plant.uuid) || anatomyPlants[0]
+  let profile, scenes, sources, fruit, memory, field
+  for (const option of anatomyPlants) plantSelect.add(new Option(option.name, option.key))
   const asset = (file) => new URL(file, baseUrl).href
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  for (const [id, scene] of Object.entries(sidrScenes)) sceneSelect.add(new Option(scene.name, id))
   for (const [id, [icon, name]] of Object.entries(symbols)) {
     const button = doc.createElement('button')
     button.type = 'button'
@@ -109,21 +109,6 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     button.setAttribute('aria-label', name)
     get('.sidr-camera').append(button)
   }
-  get('.sidr-latin').textContent = plant.scientificName
-  get('[data-entry-link]').href = sidrSources.siwar.url
-  get('[data-landscape-credit]').textContent = sidrLandscape.credit
-  photo.alt = sidrLandscape.alt
-  const src = picture.querySelector('source')
-  // Select by viewport width, including high-density phones; download just one frame.
-  src.srcset = asset(sidrLandscape.mobile.file)
-  const wide = doc.createElement('source')
-  wide.type = 'image/webp'
-  wide.media = '(min-width: 600px)'
-  wide.srcset = asset(sidrLandscape.desktop.file)
-  picture.prepend(wide)
-  const fallback = asset(sidrLandscape.fallback.file)
-  let triedJpeg = false,
-    photoFailed = false
   const host = trigger.getRootNode()
   ;(host.nodeType === 11 ? host : doc.body).append(dialog)
   let renderer = null,
@@ -145,35 +130,53 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     releaseLegacy,
     cardObserver,
     swallowStageClick = false
-  const scene = () => sidrScenes[sceneId]
+  let suppressedHover = null, firstPointer = initialPointer
+  const scene = () => scenes[sceneId]
   const announce = (message) => {
     status.textContent = message
   }
   const current = () => preview || selected
+  function configureSpecies(next) {
+    specimen = next
+    profile = gardenProfiles[next.key]
+    ;({ scenes, sources, fruit } = profile)
+    // Part IDs repeat across plants; a detached sidr leaf must never detach a date frond.
+    memory = new Map(Object.keys(scenes).map(id => [id, new Map()]))
+    fruitStage = 0
+    plantSelect.value = next.key
+    stage.dataset.featured = next.key
+    dialog.querySelector('h2').textContent = overview ? 'استكشف أجزاء النباتات' : 'تشريح ' + next.name
+    get('.sidr-latin').textContent = next.scientificName
+    const closeLabel = overview ? 'إغلاق استكشاف النباتات' : 'إغلاق تشريح ' + (next.key === 'sidr' ? 'السدر' : next.name)
+    action('close').setAttribute('aria-label', closeLabel)
+    action('close').title = closeLabel
+    get('[data-entry-link]').href = sources.siwar.url
+    get('[data-entry-link]').textContent = 'صور ' + next.name + ' في معجم سوار'
+    get('[data-landscape-credit]').textContent = 'المشهد إعادة بناء تعليمية مولّدة استرشدت بصور النباتات الثلاثة في معجم سوار. وُضعت الخزامى في المقدّمة لتمييز أزهارها وثمارها.'
+    action('fruit').textContent = fruit.shortcut
+    sceneSelect.textContent = ''
+    for (const [id, view] of Object.entries(scenes)) sceneSelect.add(new Option(view.name, id))
+    showScene('tree')
+  }
   function lookup(id) {
-    if (id === 'bark' && sceneId === 'tree') return sidrScenes.stem.parts.find((p) => p.id === id)
-    return scene().parts.find((p) => p.id === id)
+    if (specimen.key === 'sidr' && id === 'bark' && sceneId === 'tree') return scenes.stem.parts.find(p => p.id === id)
+    return scene().parts.find(p => p.id === id)
   }
   function detailFor(part) {
-    return sceneId === 'tree' && part?.id === 'bark' ? 'stem' : part?.detail
-  }
-  function photoFit() {
-    return stage.clientWidth > stage.clientHeight * 2.05 ? 'contain' : 'cover'
-  }
-  function frame() {
-    return landscapeFrame(stage.clientWidth, stage.clientHeight, sidrLandscape.desktop, photoFit())
+    return specimen.key === 'sidr' && sceneId === 'tree' && part?.id === 'bark' ? 'stem' : part?.detail
   }
   function locate(id) {
-    const coord = photoMode && sidrLandscape.anchors[id]
-    return coord ? imagePoint(frame(), coord) : renderer?.anchor(id)
+    return photoMode ? field.anchor(specimen.key, id) : renderer?.anchor(id)
   }
   function setGlow(point) {
     glow.hidden = !point
     if (point) {
       glow.style.left = point[0] + 'px'
       glow.style.top = point[1] + 'px'
+      stage.removeAttribute('data-clean-view')
     }
     stage.toggleAttribute('data-over-part', !!point)
+    field?.emphasize(point && specimen.key)
   }
   function positionCard() {
     if (card.hidden) return
@@ -239,10 +242,10 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     term.textContent = part.term
     term.lang = part.termLang || 'la'
     get('[data-part-text]').textContent = part.description
-    link(get('[data-sidr-source]'), sidrSources[part.source])
+    link(get('[data-sidr-source]'), sources[part.source])
     const next = detailFor(part)
     action('detail').hidden = !next
-    if (next) action('detail').textContent = 'استكشف ' + sidrScenes[next].name
+    if (next) action('detail').textContent = 'استكشف ' + scenes[next].name
     const detached = memory.get(sceneId).has(part.id)
     action('separate').textContent = detached ? 'أعِد الجزء إلى مكانه' : 'افصل الجزء'
     action('separate').setAttribute('aria-pressed', String(detached))
@@ -272,14 +275,18 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       if (!card.matches(':hover') && !card.contains(dialog.getRootNode().activeElement)) leaveHover()
     }, 190)
   }
-  function hoverAt(id, point) {
-    if (!id) {
+  function hoverAt(hit, point) {
+    const token = hit && hit.key + '/' + hit.id
+    if (suppressedHover && token === suppressedHover) return
+    suppressedHover = null
+    if (!hit) {
       setGlow(null)
       delayedLeave()
       return
     }
     stopTimer()
-    const part = lookup(id)
+    if (hit.key !== specimen.key) configureSpecies(anatomyPlants.find(item => item.key === hit.key))
+    const id = hit.id, part = lookup(id)
     if (!part) return
     setGlow(point)
     renderer?.hover(id)
@@ -310,12 +317,12 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   }
   function navigation() {
     stage.dataset.mode = photoMode ? 'landscape' : 'model'
-    stage.dataset.photoFit = photoFit()
     stage.dataset.scene = sceneId
     picture.hidden = !photoMode
+    if (photoMode) field.layout()
     get('.sidr-camera').hidden = photoMode
     action('fruit').hidden = !photoMode
-    action('model').hidden = sceneId !== 'tree' || photoFailed
+    action('model').hidden = sceneId !== 'tree' || (!photoMode && !field.available(specimen.key))
     action('model').textContent = photoMode ? 'تدوير المجسّم' : 'العودة إلى المشهد الطبيعي'
     get('[data-ground-shadow]').hidden =
       photoMode || sceneId !== 'tree' || isolated || selected?.id === 'roots' || memory.get('tree').size > 0
@@ -323,38 +330,38 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     get('.sidr-fruit-actions').hidden = sceneId !== 'fruit'
     if (sceneId === 'fruit') {
       stage.dataset.layer = String(fruitStage)
-      action('peel').disabled = fruitStage === fruitLayers.length - 1
-      action('peel').textContent = fruitActions[fruitStage] || 'ظهرت البذرتان'
+      action('peel').disabled = fruitStage === fruit.layers.length - 1
+      action('peel').textContent = fruit.actions[fruitStage] || fruit.titles[fruitStage]
       action('rewind').disabled = fruitStage === 0
       const a = get('[data-fruit-photo]')
-      a.href = fruitStage >= 2 ? sidrSources.sidrStone.url : sidrSources.sidrFruit.url
-      a.textContent = fruitStage >= 2 ? 'صورة النواة المفتوحة' : 'صورة ثمرة سدر مقطوعة'
+      a.href = sources[fruit.references[fruitStage]].url
+      a.textContent = fruit.referenceLabels[fruitStage]
       a.title = a.textContent + ' (يفتح في نافذة جديدة)'
     } else delete stage.dataset.layer
     const cue = photoMode
-      ? 'مرّر المؤشر على الشجرة، أو المس جزءًا لتقرأ معناه. اسحب لتبدأ التفكيك.'
-      : 'اسحب الجزء لفصله، أو اسحب الفراغ لتدويره. ويمكنك اختيار اسمه أدناه.'
+      ? 'أشِر إلى جزء من أيّ نبات أو المسه لقراءة معناه. لإخفاء البطاقة، اضغط في أيّ مكان من الصورة.'
+      : 'اسحب الجزء لفصله أو الفراغ للتدوير. اضغط على الرسم لإخفاء البطاقة.'
     get('.sidr-tip').textContent = cue
     get('.sidr-canvas').setAttribute('aria-hidden', String(photoMode))
     get('.sidr-canvas').setAttribute(
       'aria-label',
       scene().name +
         (isolated && selected ? '، ' + selected.name : '') +
-        (photoMode ? '، مشهد طبيعي تفاعلي للسدر' : '، رسم تشريحي ثلاثي الأبعاد'),
+        (photoMode ? '، مشهد النباتات الثلاثة' : '، رسم تشريحي ثلاثي الأبعاد'),
     )
   }
   function buildModel(keepCamera = false) {
     if (!renderer) renderer = createSidrRenderer(get('.sidr-canvas'), reducedMotion)
     renderer.setScene(
-      buildSidrScene(sceneId, fruitStage),
+      profile.build(sceneId, fruitStage),
       memory.get(sceneId),
-      homeAngles[sceneId],
+      homeAngles[sceneId] ?? 8,
       keepCamera,
     )
   }
   function showGround() {
-    const image = photo.currentSrc === fallback ? sidrLandscape.groundFallback : sidrLandscape.ground
-    stage.style.setProperty('--sidr-ground', 'url("' + asset(image.file) + '")')
+    const ground = picture.querySelector('[data-garden-ground]')
+    stage.style.setProperty('--sidr-ground', 'url("' + (ground.currentSrc || asset('sidr/wadi-ground.jpg')) + '")')
   }
   function startModel() {
     if (!photoMode) return
@@ -366,12 +373,14 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     navigation()
   }
   function showScene(id, natural = true) {
-    if (!Object.prototype.hasOwnProperty.call(sidrScenes, id)) return
+    if (!Object.prototype.hasOwnProperty.call(scenes, id)) return
     stopTimer()
     pointer = null
     sceneId = id
+    suppressedHover = null
+    stage.removeAttribute('data-clean-view')
     sceneSelect.value = id
-    photoMode = id === 'tree' && natural && !photoFailed && !memory.get('tree').size
+    photoMode = id === 'tree' && natural && field.available(specimen.key) && !memory.get('tree').size
     selected = preview = pinnedAt = origin = null
     translated = isolated = false
     details.open = false
@@ -391,19 +400,10 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     const list = get('[data-scene-sources]')
     list.textContent = ''
     for (const key of new Set([s.source, ...(s.references || []), ...s.parts.map((p) => p.source)])) {
-      if (!sidrSources[key] || key === 'siwar') continue
+      if (!sources[key] || key === 'siwar') continue
       const li = doc.createElement('li'),
         a = doc.createElement('a')
-      link(a, sidrSources[key])
-      a.target = '_blank'
-      a.rel = 'noopener noreferrer'
-      li.append(a)
-      list.append(li)
-    }
-    if (id === 'tree') {
-      const li = doc.createElement('li'),
-        a = doc.createElement('a')
-      link(a, { label: 'وزارة البيئة والمياه والزراعة · هيئة السدر البلدي', url: sidrLandscape.habitSource })
+      link(a, sources[key])
       a.target = '_blank'
       a.rel = 'noopener noreferrer'
       li.append(a)
@@ -429,9 +429,10 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       isolated = false
       renderer.isolate('')
     }
-    if (photoMode && !sidrLandscape.anchors[id]) startModel()
-    if (sceneId === 'fruit' && fruitLayers.indexOf(id) > fruitStage) {
-      fruitStage = fruitLayers.indexOf(id)
+    if (photoMode && !field.anchor(specimen.key, id)) startModel()
+    const neededStage = profile.minStage?.[id] ?? fruit.layers.indexOf(id)
+    if (sceneId === 'fruit' && neededStage > fruitStage) {
+      fruitStage = neededStage
       buildModel(true)
     }
     translated = selected?.id === id && translated
@@ -450,18 +451,19 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     if (report) announce('الجزء المحدد ' + part.name)
   }
   function depth(delta) {
-    const next = Math.max(0, Math.min(3, fruitStage + delta))
+    const last = fruit.layers.length - 1
+    const next = Math.max(0, Math.min(last, fruitStage + delta))
     if (next === fruitStage) return
     fruitStage = next
     memory.get('fruit').clear()
     isolated = false
     buildModel(true)
-    pin(fruitLayers[next])
+    pin(fruit.layers[next])
     revealCard()
-    if ((next === 3 && delta > 0) || (next === 0 && delta < 0)) card.focus({ preventScroll: true })
+    if ((next === last && delta > 0) || (next === 0 && delta < 0)) card.focus({ preventScroll: true })
   }
   function openModelForPart() {
-    if (photoMode && selected?.id === 'bark') {
+    if (specimen.key === 'sidr' && photoMode && selected?.id === 'bark') {
       showScene('stem')
       pin('bark', null, false)
     } else if (photoMode) {
@@ -493,6 +495,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     cardObserver?.disconnect()
     window.removeEventListener('resize', onResize)
     renderer?.dispose()
+    field?.dispose()
     lock?.remove()
     releaseLegacy?.()
     dialog.remove()
@@ -532,7 +535,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       memory.get('fruit').clear()
       showScene('fruit')
       action('peel').focus({ preventScroll: true })
-      announce('ثمرة النبق كاملة. افتح القشرة لاستكشاف ما بداخلها.')
+      announce(fruit.titles[0])
       return
     }
     if (which === 'model') {
@@ -652,6 +655,10 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     } else if (b?.dataset.act) handle(b.dataset.act)
   })
   card.tabIndex = -1
+  plantSelect.addEventListener('change', () => {
+    configureSpecies(anatomyPlants.find(item => item.key === plantSelect.value))
+    announce('النبات المحدد ' + specimen.name)
+  })
   sceneSelect.addEventListener('change', () => {
     showScene(sceneSelect.value)
     announce('عُرض مشهد ' + scene().name)
@@ -676,25 +683,37 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     return [e.clientX - b.left - stage.clientLeft, e.clientY - b.top - stage.clientTop]
   }
   function pick(x, y) {
-    return photoMode ? pickLandscape(frame(), sidrLandscape.regions, x, y) : renderer?.pick(x, y)
+    if (photoMode) return field.pick(x, y)
+    const id = renderer?.pick(x, y)
+    return id ? { key: specimen.key, id } : null
   }
+  // A native pointer cannot be repositioned by a page. Park an accessible focus
+  // cue on Expand, and ignore layout-generated moves under a stationary pointer.
+  function armEntry() { dialog.removeAttribute('data-awaiting-input') }
+  dialog.addEventListener('pointermove', e => {
+    if (!dialog.hasAttribute('data-awaiting-input')) return
+    if (!firstPointer || e.clientX !== firstPointer[0] || e.clientY !== firstPointer[1]) armEntry()
+    firstPointer = [e.clientX, e.clientY]
+  }, true)
+  dialog.addEventListener('pointerdown', armEntry, true)
+  dialog.addEventListener('keydown', armEntry, true)
   stage.addEventListener('pointerdown', (e) => {
     if (card.contains(e.target) || !e.isPrimary || e.button !== 0) return
     stopTimer()
     const [x, y] = coords(e)
-    let id = pick(x, y)
-    if (!id && e.pointerType === 'touch') {
+    let hit = pick(x, y)
+    if (!hit && e.pointerType === 'touch') {
       for (const [dx, dy] of [
         [5, 0],
         [-5, 0],
         [0, 5],
         [0, -5],
       ]) {
-        id = pick(x + dx, y + dy)
-        if (id) break
+        hit = pick(x + dx, y + dy)
+        if (hit) break
       }
     }
-    pointer = { key: e.pointerId, id, ox: x, oy: y, x, y, start: null, dragged: false }
+    pointer = { key: e.pointerId, id: hit?.id, plant: hit?.key, closeCard: !card.hidden, ox: x, oy: y, x, y, start: null, dragged: false }
     stage.setPointerCapture?.(e.pointerId)
     if (e.pointerType === 'mouse') stage.focus({ preventScroll: true })
   })
@@ -702,7 +721,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     if (card.contains(e.target) || !e.isPrimary) return
     const [x, y] = coords(e)
     if (!pointer || pointer.key !== e.pointerId) {
-      if (e.pointerType === 'mouse' || e.pointerType === 'pen') hoverAt(pick(x, y), [x, y])
+      if (!dialog.hasAttribute('data-awaiting-input') && (e.pointerType === 'mouse' || e.pointerType === 'pen')) hoverAt(pick(x, y), [x, y])
       return
     }
     const dx = x - pointer.ox,
@@ -711,6 +730,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       if (Math.hypot(dx, dy) < 5) return
       const gesture = pointer
       if (gesture.id) {
+        if (gesture.plant !== specimen.key) configureSpecies(anatomyPlants.find(item => item.key === gesture.plant))
         pin(gesture.id, null, false)
         openModelForPart()
       } else {
@@ -732,7 +752,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   })
   function finish(e, cancelled = false) {
     if (!pointer || pointer.key !== e.pointerId) return
-    const { id, dragged } = pointer
+    const { id, plant: plantKey, dragged, closeCard } = pointer
     if (!cancelled) swallowStageClick = true
     pointer = null
     delete stage.dataset.dragging
@@ -741,8 +761,17 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       renderer.release(id)
       pin(id, null, false)
       announce((memory.get(sceneId).has(id) ? 'فُصل الجزء ' : 'أُعيد الجزء ') + selected.name)
-    } else if (id && !cancelled && !dragged) pin(id, coords(e))
-    else if (!dragged && !cancelled) clearSelection()
+    } else if (!dragged && !cancelled) {
+      if (closeCard || !id) {
+        clearSelection()
+        stage.setAttribute('data-clean-view', '')
+        suppressedHover = plantKey && plantKey + '/' + id
+        if (closeCard) announce('أُغلقت بطاقة الجزء.')
+      } else {
+        if (plantKey !== specimen.key) configureSpecies(anatomyPlants.find(item => item.key === plantKey))
+        pin(id, coords(e))
+      }
+    }
     else {
       pinnedAt = origin = null
       setGlow(selected ? locate(selected.id) : null)
@@ -754,6 +783,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   stage.addEventListener('lostpointercapture', (e) => finish(e, true))
   stage.addEventListener('pointerleave', (e) => {
     if (!pointer && (e.pointerType === 'mouse' || e.pointerType === 'pen')) {
+      suppressedHover = null
       if (!selected || preview) setGlow(null)
       delayedLeave()
     }
@@ -789,7 +819,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     }
   })
   function onResize() {
-    stage.dataset.photoFit = photoFit()
+    field?.layout()
     pinnedAt = origin = null
     if (selected && !preview) setGlow(locate(selected.id))
     queueLayout()
@@ -797,35 +827,31 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   window.addEventListener('resize', onResize)
   if (typeof ResizeObserver === 'function') {
     cardObserver = new ResizeObserver(() => {
-      stage.dataset.photoFit = photoFit()
+      field?.layout()
       positionShadow()
       queueLayout()
     })
     cardObserver.observe(stage)
     cardObserver.observe(card)
   }
-  photo.addEventListener('error', () => {
-    if (closed) return
-    if (!triedJpeg && photo.currentSrc !== fallback) {
-      triedJpeg = true
-      for (const source of picture.querySelectorAll('source')) source.remove()
-      photo.src = fallback
-    } else {
-      photoFailed = true
-      if (photoMode) startModel()
-      announce('تعذّر تحميل المنظر الطبيعي. يمكنك استكشاف الأجزاء في المجسّم.')
-    }
-  })
   dialog.addEventListener('cancel', (e) => {
     e.preventDefault()
     escape()
   })
   dialog.addEventListener('close', cleanup)
   try {
+    field = mountGarden(picture, stage, asset, (key, allMissing) => {
+      if (closed) return
+      if (photoMode && (allMissing || (key === specimen.key && selected))) {
+        clearSelection()
+        startModel()
+      }
+      announce('تعذّر تحميل صورة ' + anatomyPlants.find(item => item.key === key).name + '. يمكنك استكشاف أجزائه من القائمة.')
+    })
     if (typeof dialog.showModal === 'function') dialog.showModal()
-    else releaseLegacy = openLegacyModal(dialog, trigger, action('close'), escape)
-    showScene('tree')
-    photo.src = fallback
+    else releaseLegacy = openLegacyModal(dialog, trigger, action('expand'), escape)
+    configureSpecies(specimen)
+    action('expand').focus({ preventScroll: true })
   } catch (error) {
     cleanup()
     throw error

@@ -1,6 +1,7 @@
 import { mountMap } from './map.js'
 import { loadPublicAtlas } from './public-atlas-client.js'
 import { plantViews } from './plant-views.js'
+import { anatomyFor } from './anatomy-plants.js'
 import { openLegacyModal } from './legacy-modal.js'
 import { regionCoverageValue } from './regional-coverage.js'
 import {
@@ -11,6 +12,19 @@ import {
 // Resolve against the installed widget module even when the dictionary has another origin.
 const plantViewDirectory = '../plant-view/'
 const thornySidrId = '93d8965c-96bf-4874-887d-09f126d12a8c'
+
+// One listener per owning document, even when a dictionary embeds several maps.
+const pointers = new WeakMap()
+function rememberPointer(doc) {
+  if (pointers.has(doc)) return
+  const tracker = { last: null }
+  pointers.set(doc, tracker)
+  const record = event => {
+    if (event.pointerType === 'mouse' || event.pointerType === 'pen') tracker.last = [event.clientX, event.clientY]
+  }
+  doc.addEventListener('pointermove', record, { capture: true, passive: true })
+  doc.addEventListener('pointerdown', record, { capture: true, passive: true })
+}
 
 export class SaudiFloraMap extends HTMLElement {
   static observedAttributes = ['uuid', 'sense-id']
@@ -34,6 +48,7 @@ export class SaudiFloraMap extends HTMLElement {
               </svg>
               <span>استعراض ثلاثي الأبعاد للنبتة</span>
             </button>
+            <button type="button" class="anatomy-view-trigger" aria-haspopup="dialog" data-uds-component="button" hidden>استكشف أجزاء النبات</button>
             ${readerMetricChoice()}
           </div>
         </header>
@@ -50,6 +65,7 @@ export class SaudiFloraMap extends HTMLElement {
 
     this.$('.retry').addEventListener('click', () => this.refresh())
     this.$('.plant-view-trigger').addEventListener('click', () => this.openPlantView())
+    this.$('.anatomy-view-trigger').addEventListener('click', () => this.openPlantView(true))
     this.$('.zoom-in').addEventListener('click', () => this.map?.zoomIn())
     this.$('.zoom-out').addEventListener('click', () => this.map?.zoomOut())
     this.$('.reset-map').addEventListener('click', () => this.map?.reset())
@@ -67,7 +83,7 @@ export class SaudiFloraMap extends HTMLElement {
   get uuid() { return this.getAttribute('uuid') || '' }
   set uuid(value) { value ? this.setAttribute('uuid', value) : this.removeAttribute('uuid') }
   get mapAvailable() { return this.state === 'ready' }
-  get hasAnatomy() { return this.plant?.uuid === thornySidrId && (this.state === 'empty' || this.mapAvailable) }
+  get hasAnatomy() { return !!anatomyFor(this.plant?.uuid) && (this.state === 'empty' || this.mapAvailable) }
 
   setPlant(uuid, senseId = null, metric = 'distribution') {
     const changed = this.uuid !== (uuid || '') || this.getAttribute('sense-id') !== (senseId || null)
@@ -79,6 +95,7 @@ export class SaudiFloraMap extends HTMLElement {
   }
 
   connectedCallback() {
+    rememberPointer(this.ownerDocument)
     installMapFonts()
     this.scheduleRefresh()
   }
@@ -123,7 +140,11 @@ export class SaudiFloraMap extends HTMLElement {
     this.$('.metric-choice').hidden = !ready || !this.census
     const hasView = this.hasAnatomy || (ready && plantViews.has(this.plant.uuid))
     this.$('.map-heading-actions').hidden = !hasView && !(ready && this.census)
-    this.$('.plant-view-trigger span').textContent = this.hasAnatomy ? 'استكشف أجزاء السدر الشوكي' : 'استعراض ثلاثي الأبعاد للنبتة'
+    const onlyAnatomy = this.hasAnatomy && !plantViews.has(this.plant.uuid)
+    this.$('.plant-view-trigger span').textContent = onlyAnatomy ? 'استكشف أجزاء السدر الشوكي' : 'استعراض ثلاثي الأبعاد للنبتة'
+    const anatomyButton = this.$('.anatomy-view-trigger')
+    anatomyButton.hidden = !this.hasAnatomy || onlyAnatomy
+    if (!anatomyButton.hidden) anatomyButton.textContent = 'استكشف أجزاء ' + anatomyFor(this.plant.uuid).name
     if (hasView) this.$('.plant-view-trigger').hidden = false
     else this.dismissPlantView()
     this.$('.map-status').textContent = message
@@ -133,20 +154,23 @@ export class SaudiFloraMap extends HTMLElement {
   }
 
   dismissPlantView() {
-    const trigger = this.$('.plant-view-trigger')
-    trigger.hidden = true
-    trigger.removeAttribute('aria-busy')
-    trigger.removeAttribute('aria-disabled')
+    for (const trigger of this.shadowRoot.querySelectorAll('.plant-view-trigger, .anatomy-view-trigger')) {
+      trigger.hidden = true
+      trigger.removeAttribute('aria-busy')
+      trigger.removeAttribute('aria-disabled')
+    }
+    this.viewOpening = false
     this.$('.plant-view-status').textContent = ''
     this.viewer?.close()
     this.viewer = null
   }
 
-  async openPlantView() {
-    const trigger = this.$('.plant-view-trigger')
+  async openPlantView(requestAnatomy = false, overview = false) {
     const view = plantViews.get(this.plant?.uuid)
-    const anatomy = this.hasAnatomy
-    if (!this.isConnected || (!anatomy && (!this.mapAvailable || !view)) || trigger.hidden || this.viewer || trigger.hasAttribute('aria-busy')) return
+    const anatomy = this.hasAnatomy && (requestAnatomy || !view)
+    const trigger = this.$(anatomy && view ? '.anatomy-view-trigger' : '.plant-view-trigger')
+    if (!this.isConnected || (!anatomy && (!this.mapAvailable || !view)) || trigger.hidden || this.viewer || this.viewOpening) return
+    this.viewOpening = true
     const request = this.sequence
     const status = this.$('.plant-view-status')
     trigger.setAttribute('aria-busy', 'true')
@@ -159,8 +183,9 @@ export class SaudiFloraMap extends HTMLElement {
       status.textContent = ''
       let controller
       controller = openPlantViewer({
-        plant: { ...view, name, scientificName }, trigger, openLegacyModal,
+        plant: { ...view, uuid: this.plant.uuid, name, scientificName }, trigger, openLegacyModal,
         baseUrl: new URL(plantViewDirectory, import.meta.url),
+        initialPointer: pointers.get(this.ownerDocument)?.last, overview,
         onClose: () => { if (this.viewer === controller) this.viewer = null },
       })
       this.viewer = controller
@@ -168,6 +193,7 @@ export class SaudiFloraMap extends HTMLElement {
       if (request === this.sequence) status.textContent = 'تعذّر فتح استعراض النبات. اضغط زر الاستعراض للمحاولة مجددًا.'
     } finally {
       if (request === this.sequence) {
+        this.viewOpening = false
         trigger.removeAttribute('aria-busy')
         trigger.removeAttribute('aria-disabled')
       }

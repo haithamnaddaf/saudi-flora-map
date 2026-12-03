@@ -6,7 +6,11 @@
   max-block-size: calc(100dvh - var(--uds-space-4xl));
   overflow: auto;
   overscroll-behavior: contain;
-  margin: auto;
+  position: fixed;
+  inset-block-start: var(--uds-space-xl);
+  inset-block-end: auto;
+  margin: 0 auto;
+  scrollbar-gutter: stable;
   padding: var(--uds-space-3xl);
   border: 1px solid var(--uds-color-neutral-200);
   border-radius: var(--uds-radius-3xl);
@@ -173,7 +177,6 @@
   background-position: center;
 }
 .sidr-landscape,
-.sidr-landscape img,
 .sidr-canvas {
   position: absolute;
   display: block;
@@ -181,10 +184,6 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-}
-.sidr-landscape img {
-  object-fit: cover;
-  object-position: center;
 }
 .sidr-viewport[data-mode='landscape'] .sidr-canvas {
   opacity: 0;
@@ -273,7 +272,7 @@
 .sidr-part-actions button {
   padding-inline: var(--uds-space-md);
 }
-.sidr-info[data-mode='hover'] .sidr-part-actions > :not([data-act='detail']) {
+.sidr-info[data-mode='hover']:not(:hover):not(:focus-within) .sidr-part-actions > :not([data-act='detail']) {
   display: none;
 }
 .sidr-languages {
@@ -386,6 +385,7 @@
 }
 @media (max-width: 599px) {
   .sidr-dialog {
+    inset-block-start: var(--uds-space-xs);
     inline-size: calc(100% - var(--uds-space-md));
     max-block-size: calc(100% - var(--uds-space-md));
     max-block-size: calc(100dvh - var(--uds-space-md));
@@ -399,6 +399,11 @@
   }
   .sidr-name {
     padding-inline-end: var(--uds-space-6xl);
+  }
+  /* Switching from the longer sidr binomial to the palm must keep the tapped
+     organ under the finger on a 320 px phone. */
+  .sidr-name .sidr-latin {
+    min-block-size: calc(2 * var(--uds-text-sm-line));
   }
   .sidr-heading h2 {
     font-size: var(--uds-display-xs-size);
@@ -491,9 +496,131 @@
     }
   }
 }
-.sidr-viewport[data-mode='landscape'][data-photo-fit='contain'] {
-  background: var(--uds-color-primary-950);
+
+.sidr-landscape {
+  overflow: hidden;
+  background: var(--uds-color-white);
 }
-.sidr-viewport[data-photo-fit='contain'] .sidr-landscape img {
-  object-fit: contain;
+.sidr-landscape [data-terrain],
+.sidr-landscape [data-terrain] img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sidr-landscape [data-terrain],
+.sidr-landscape [data-plant],
+.garden-contact {
+  transition: opacity 160ms ease-out;
+}
+.sidr-landscape [data-plant='sidr'], .sidr-landscape [data-shadow-for='sidr'] {
+  --plant-x: 27%;
+  --plant-width: 49%;
+  --plant-bottom: 18%;
+  --max-ratio: 1.02;
+}
+.sidr-landscape [data-plant='palm'], .sidr-landscape [data-shadow-for='palm'] {
+  --plant-x: 74%;
+  --plant-width: 34%;
+  --plant-bottom: 21%;
+  --max-ratio: 0.72;
+}
+.sidr-landscape [data-plant='khuzama'], .sidr-landscape [data-shadow-for='khuzama'] {
+  --plant-x: 54%;
+  --plant-width: 25%;
+  --plant-bottom: 5%;
+  --max-ratio: 0.51;
+}
+.sidr-landscape [data-plant],
+.garden-contact {
+  position: absolute;
+  display: block;
+  left: var(--plant-x);
+  bottom: var(--plant-bottom);
+  width: var(--plant-width);
+  max-width: calc(var(--garden-height, 600px) * var(--max-ratio));
+  transform: translateX(-50%);
+}
+.garden-specimen {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.garden-contact {
+  height: 4%;
+  transform: translate(-50%, 40%) scaleX(0.48);
+  background: radial-gradient(ellipse, rgb(46 37 22 / 0.48), rgb(57 44 25 / 0.19) 46%, transparent 72%);
+}
+.sidr-viewport[data-over-part] .sidr-landscape [data-terrain],
+.sidr-viewport[data-over-part] .garden-contact,
+.sidr-viewport[data-over-part] .sidr-landscape [data-plant]:not([data-featured]) {
+  opacity: 0;
+}
+.sidr-viewport[data-mode='model'][data-over-part] {
+  background: var(--uds-color-white);
+}
+.sidr-viewport[data-over-part] [data-ground-shadow],
+.sidr-viewport[data-clean-view] .sidr-caption {
+  visibility: hidden;
+}
+.sidr-dialog [data-act='expand'] {
+  position: relative;
+}
+.sidr-dialog[data-awaiting-input] [data-act='expand'] {
+  outline: var(--uds-space-xxs) solid var(--uds-color-info-600);
+  outline-offset: var(--uds-space-xxs);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sidr-dialog[data-awaiting-input] .sidr-viewport {
+    cursor: none;
+  }
+  .sidr-dialog[data-awaiting-input] [data-act='expand']::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    right: calc(-1 * var(--uds-space-xs));
+    bottom: calc(-1 * var(--uds-space-sm));
+    width: var(--uds-space-xl);
+    height: var(--uds-space-xl);
+    background: var(--uds-color-primary-800);
+    clip-path: polygon(5% 0, 94% 53%, 60% 58%, 79% 92%, 62% 100%, 43% 65%, 17% 89%);
+  }
+}
+@media (max-width: 599px) {
+  .sidr-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    width: 100%;
+  }
+  .sidr-field {
+    display: grid;
+    gap: var(--uds-space-xxs);
+  }
+  .sidr-actions [data-act='expand'] {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin-inline-start: 0;
+  }
+  .sidr-landscape [data-plant='sidr'], .sidr-landscape [data-shadow-for='sidr'] {
+    --plant-x: 29%;
+    --plant-width: 58%;
+    --plant-bottom: 25%;
+  }
+  .sidr-landscape [data-plant='palm'], .sidr-landscape [data-shadow-for='palm'] {
+    --plant-x: 76%;
+    --plant-width: 46%;
+    --plant-bottom: 32%;
+  }
+  .sidr-landscape [data-plant='khuzama'], .sidr-landscape [data-shadow-for='khuzama'] {
+    --plant-x: 53%;
+    --plant-width: 37%;
+    --plant-bottom: 8%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidr-landscape *, .garden-contact {
+    transition: none;
+  }
 }

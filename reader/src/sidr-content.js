@@ -3,6 +3,10 @@ export const sidrSources = {
     label: 'معجم سوار للنباتات والأزهار · السدر الشوكي',
     url: 'https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?id=93d8965c-96bf-4874-887d-09f126d12a8c',
   },
+  sidrHabit: {
+    label: 'وزارة البيئة والمياه والزراعة · هيئة السدر البلدي',
+    url: 'https://www.mewa.gov.sa/shareddata/SeedsSeedlingsCenter/CatalogsReferencesResearch/Sidr.pdf#page=8',
+  },
   ncvc: {
     label: 'المركز الوطني لتنمية الغطاء النباتي ومكافحة التصحر · السدر',
     url: 'https://ncvc.gov.sa/ar/digitalKnowledge/PlantDiversity/Pages/Ziziphus-spina-christi.aspx',
@@ -90,7 +94,7 @@ export const sidrScenes = {
     name: 'الشجرة كاملة',
     note: 'تحمل الساق الفروع والأوراق، وتُثبّت الجذور الشجرة في التربة. يجمع المشهد الزهر والثمار لتتعرف إلى الأعضاء في مراحل مختلفة من حياة الشجرة.',
     source: 'ksu',
-    references: ['siwar', 'ncvc', 'riyadh'],
+    references: ['siwar', 'ncvc', 'riyadh', 'sidrHabit'],
     parts: [
       {
         id: 'roots', name: 'الجذور', term: 'Radices', en: 'Roots', fr: 'Racines',

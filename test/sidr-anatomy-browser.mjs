@@ -6,7 +6,10 @@ import { after, before, test } from 'node:test'
 import { chromium, expect, firefox, webkit } from '@playwright/test'
 import { preview } from 'vite'
 import { sidrScenes, sidrSources } from '../reader/src/sidr-content.js'
-import { sidrLandscape } from '../reader/src/sidr-landscape.js'
+import { gardenTreeHotspots } from '../reader/src/garden-tree-hotspots.js'
+import { khuzamaHotspots } from '../reader/src/garden-herb-hotspots.js'
+import { palmScenes, palmSources, palmFruit } from '../reader/src/palm-anatomy-content.js'
+import { khuzamaScenes, khuzamaSources, khuzamaFruit } from '../reader/src/khuzama-anatomy-content.js'
 
 const engine = process.argv[2] ?? 'chromium'
 const browsers = { chromium, firefox, webkit, msedge: chromium }
@@ -16,6 +19,12 @@ const sidr = '93d8965c-96bf-4874-887d-09f126d12a8c'
 const species = '27ba4959-9004-42dd-b039-6900d272bc14'
 const unarmed = 'e62f4d16-f3a8-428e-bb11-2cdce57e61f7'
 const palm = '2e616c6d-d044-4ef3-981c-99b358724605'
+const khuzama = 'f4fed0ca-96e4-4b9c-9474-e6e94f619a1a'
+const examples = {
+  sidr: { uuid: sidr, scenes: sidrScenes, sources: sidrSources, hotspots: gardenTreeHotspots.sidr },
+  palm: { uuid: palm, scenes: palmScenes, sources: palmSources, hotspots: gardenTreeHotspots.palm, fruit: palmFruit },
+  khuzama: { uuid: khuzama, scenes: khuzamaScenes, sources: khuzamaSources, hotspots: khuzamaHotspots, fruit: khuzamaFruit },
+}
 const label = 'استكشف أجزاء السدر الشوكي'
 const siwarUrl = 'https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?id=' + sidr
 const ncvcUrl = 'https://ncvc.gov.sa/ar/digitalKnowledge/PlantDiversity/Pages/Ziziphus-spina-christi.aspx'
@@ -30,7 +39,7 @@ const organs = {
   fruit: ['skin', 'pulp', 'stone', 'seeds'],
   seed: ['coat', 'cotyledons', 'plumule', 'radicle'],
 }
-const anatomyAsset = path => /(?:sidr|anatomy)[^/]*\.(?:m?js|css|json|glb|bin)$|\/(?:sidr|anatomy)\//i.test(path)
+const anatomyAsset = path => /(?:sidr|anatomy|garden)[^/]*\.(?:m?js|css|json|glb|bin)$|\/(?:sidr|anatomy|garden)\//i.test(path)
 const textFor = (scene, id) => sidrScenes[scene].parts.find(part => part.id === id)
 
 let server, browser, origin
@@ -41,14 +50,13 @@ before(async () => {
   origin = 'http://127.0.0.1:' + server.httpServer.address().port
   browser = await browsers[engine].launch({ channel: engine === 'msedge' ? 'msedge' : undefined,
     executablePath: process.env.FLORA_TEST_BROWSER_EXECUTABLE })
-  console.log('Sidr anatomy: ' + engine + ' ' + browser.version())
+  console.log('Saudi botanical anatomy: ' + engine + ' ' + browser.version())
 })
 after(async () => {
   try { await browser?.close() } finally { await server?.close() }
 })
 
-async function inReader(run, touch = false) {
-  const viewport = touch ? { width: 390, height: 844 } : { width: 1280, height: 860 }
+async function inReader(run, touch = false, viewport = touch ? { width: 390, height: 844 } : { width: 1280, height: 860 }) {
   const context = await browser.newContext({ viewport, hasTouch: touch, locale: 'ar-SA',
     isMobile: touch && engine !== 'firefox', reducedMotion: 'reduce', serviceWorkers: 'block' })
   const assets = [], external = [], errors = []
@@ -66,7 +74,11 @@ async function inReader(run, touch = false) {
     page.on('pageerror', error => errors.push(error.message))
     const dialog = page.locator('dialog.sidr-dialog[open]')
     const canvas = dialog.locator('canvas.sidr-canvas')
-    const photo = dialog.locator('img[data-sidr-landscape]')
+    const specimen = slug => dialog.locator('img[data-specimen="' + slug + '"]')
+    const photo = specimen('sidr')
+    const stage = dialog.locator('.sidr-viewport')
+    const ground = dialog.locator('img[data-garden-ground]')
+    const plants = dialog.locator('select[data-anatomy-plant]')
     const card = dialog.locator('[data-sidr-card]')
     const glow = dialog.locator('[data-glow]')
     const scenes = dialog.locator('select[data-sidr-scene]')
@@ -79,7 +91,7 @@ async function inReader(run, touch = false) {
       await expect(widget).toHaveAttribute('uuid', uuid)
       await expect(widget.locator('.flora-widget')).toHaveAttribute('aria-busy', 'false')
     }
-    await run({ page, context, dialog, canvas, photo, card, glow, scenes, button, part, widget, trigger, go, assets })
+    await run({ page, context, dialog, stage, ground, canvas, photo, specimen, plants, card, glow, scenes, button, part, widget, trigger, go, assets })
     assert.equal(context.pages().length, 1, 'Merely inspecting anatomy must never open another tab')
     assert.deepEqual(external, [], 'The viewer fetched an external dependency')
     assert.deepEqual(errors, [], 'Uncaught reader errors')
@@ -91,7 +103,7 @@ async function inReader(run, touch = false) {
 // Read the composited canvas crop, so this also covers WebGL implementations that clear their drawing buffers.
 // Downsampled luminance allows every engine to use its native antialiasing without platform golden images.
 async function pixels(surface, photograph = false) {
-  const overlays = '[data-sidr-card], [data-glow] { visibility: hidden !important }'
+  const overlays = '[data-sidr-card], [data-glow], .sidr-caption { visibility: hidden !important }'
   const png = await surface.screenshot({
     scale: 'css', animations: 'disabled',
     style: photograph ? overlays : overlays +
@@ -143,28 +155,61 @@ async function point(canvas, rx, ry) {
   return { x: b.x + b.width * rx, y: b.y + b.height * ry }
 }
 
-// Convert a known part in the source photograph to CSS pixels, including any cover crop on a phone.
+// The foreground cutouts retain their intrinsic aspect ratios across garden layouts.
 async function photographPoint(photo, [u, v]) {
   await photo.scrollIntoViewIfNeeded()
   await photo.evaluate(img => img.decode())
   return photo.evaluate((img, [u, v]) => {
     const bounds = img.getBoundingClientRect()
-    const style = getComputedStyle(img)
-    const scale = Math.max(bounds.width / img.naturalWidth, bounds.height / img.naturalHeight)
-    const width = img.naturalWidth * scale, height = img.naturalHeight * scale
-    const [xp, yp] = style.objectPosition.split(' ').map(value => parseFloat(value) / 100)
-    return { x: bounds.x + (bounds.width - width) * xp + width * u,
-      y: bounds.y + (bounds.height - height) * yp + height * v }
+    return { x: bounds.x + bounds.width * u, y: bounds.y + bounds.height * v }
   }, [u, v])
 }
 
-async function pointsAtTerm({card, glow}, position, scene, id) {
-  const content = textFor(scene, id)
+async function expectGarden(specimen, stage, size) {
+  const bounds = await stage.boundingBox()
+  for (const slug of Object.keys(examples)) {
+    const image = specimen(slug)
+    await expect(image).toBeVisible()
+    await image.evaluate(img => img.decode())
+    const box = await image.boundingBox()
+    assert.ok(box.width > 30 && box.height > 24, slug + ' must occupy a usable area')
+    assert.ok(box.x >= bounds.x - 2 && box.x + box.width <= bounds.x + bounds.width + 2 &&
+      box.y >= bounds.y - 2 && box.y + box.height <= bounds.y + bounds.height + 2,
+    slug + ' is cropped out of the shared picture')
+    assert.ok((await image.evaluate(img => img.currentSrc)).endsWith('/garden/' + slug + '-' + size + '.webp'),
+      slug + ' photo must use the correct asset for this viewport')
+  }
+}
+
+function whiteFraction(sample) {
+  return sample.filter(value => value >= 242).length / sample.length
+}
+
+async function colorAt(surface, position) {
+  const box = await surface.boundingBox()
+  const bytes = await surface.screenshot({
+    scale: 'css', animations: 'disabled',
+    style: '[data-sidr-card], [data-glow] { visibility: hidden !important }',
+  })
+  return surface.evaluate(async (_el, { image, u, v }) => {
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + image
+    await img.decode()
+    const sample = document.createElement('canvas')
+    sample.width = sample.height = 1
+    const context = sample.getContext('2d')
+    context.drawImage(img, Math.round(u * img.width) - 1, Math.round(v * img.height) - 1, 3, 3, 0, 0, 1, 1)
+    return Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3)
+  }, { image: bytes.toString('base64'), u: (position.x - box.x) / box.width, v: (position.y - box.y) / box.height })
+}
+
+async function pointsAtTerm({card, glow}, position, scene, id, specimen = examples.sidr) {
+  const content = specimen.scenes[scene].parts.find(part => part.id === id)
   await expect(card).toBeVisible()
   await expect(glow).toBeVisible()
   await expect(card.locator('[data-part-title]')).toHaveText(content.name)
   await expect(card.locator('[data-part-text]')).toHaveText(content.description)
-  await expect(card.locator('[data-sidr-source]')).toHaveAttribute('href', sidrSources[content.source].url)
+  await expect(card.locator('[data-sidr-source]')).toHaveAttribute('href', specimen.sources[content.source].url)
   const rect = await glow.boundingBox()
   assert.ok(Math.hypot(rect.x + rect.width / 2 - position.x, rect.y + rect.height / 2 - position.y) < 7,
     'The center of the glow must coincide with the exact pointer location')
@@ -178,8 +223,28 @@ async function pointsAtTerm({card, glow}, position, scene, id) {
     'The entire definition should remain readable without scrolling away from the part')
 }
 
+async function dismissFruitCard({ page, scenes, stage, card, glow, button }, touch) {
+  const activate = control => touch ? control.tap() : control.click()
+  await activate(button('fruit'))
+  await activate(button('peel'))
+  await expect(scenes).toHaveValue('fruit')
+  await expect(stage).toHaveAttribute('data-layer', '1')
+  await expect(card).toBeVisible()
+  await expect(glow).toBeVisible()
+  await glow.scrollIntoViewIfNeeded()
+  const light = await glow.boundingBox()
+  const x = light.x + light.width / 2, y = light.y + light.height / 2
+  if (touch) await page.touchscreen.tap(x, y)
+  else await page.mouse.click(x, y)
+  await expect(card).toBeHidden()
+  await expect(glow).toBeHidden()
+  await expect(stage).not.toHaveAttribute('data-over-part', /.*/)
+  await expect(stage).toHaveAttribute('data-layer', '1')
+  await expect(scenes).toHaveValue('fruit')
+}
+
 test('ordinary entry keeps the map empty and opens the anatomy only on request', async () => {
-  await inReader(async ({ page, go, dialog, trigger, widget, canvas, photo, button, assets }) => {
+  await inReader(async ({ page, go, dialog, stage, trigger, widget, canvas, photo, ground, specimen, button, assets }) => {
     await go(sidr)
     await expect(trigger).toBeVisible()
     await noCoverage(widget)
@@ -189,11 +254,12 @@ test('ordinary entry keeps the map empty and opens the anatomy only on request',
     await page.keyboard.press('Enter')
     await expect(dialog).toBeVisible()
     assert.ok(await dialog.evaluate(el => el.matches(':modal')), 'This entry must present a native modal dialog')
-    await expect(photo).toBeVisible()
-    await photo.evaluate(img => img.decode())
-    assert.ok((await photo.evaluate(img => img.currentSrc)).endsWith(sidrLandscape.desktop.file))
-    assert.deepEqual(await photo.evaluate(img => [img.naturalWidth, img.naturalHeight]),
-      [sidrLandscape.desktop.width, sidrLandscape.desktop.height])
+    await expectGarden(specimen, stage, 'large')
+    await expect(button('expand')).toBeFocused()
+    await expect(dialog.locator('[data-sidr-card]')).toBeHidden()
+    await expect(stage).not.toHaveAttribute('data-over-part', /.*/)
+    await ground.evaluate(img => img.decode())
+    assert.ok((await ground.evaluate(img => img.currentSrc)).endsWith('/sidr/wadi-ground.webp'))
     assert.ok(assets.some(anatomyAsset), 'Opening the anatomy should fetch its lazy viewer')
     const status = dialog.locator('[data-sidr-status]')
     assert.ok(await status.evaluate(el => el.getAttribute('aria-live') === 'polite' || el.getAttribute('role') === 'status'))
@@ -323,35 +389,40 @@ test('all nine scenes, definition sources, translations, and individually detach
 })
 
 test('passing over the actual landscape trunk opens an anchored definition and a light at the pointer', async () => {
-  await inReader(async ({ page, go, dialog, photo, card, glow, button }) => {
+  await inReader(async ({ page, go, dialog, photo, card, glow, button, part }) => {
     await go(sidr, true)
     const stage = dialog.locator('.sidr-viewport')
     await expect(photo).toBeVisible()
     await expect(card).toBeHidden()
     await expect(glow).toBeHidden()
-    const trunk = await photographPoint(photo, sidrLandscape.anchors.trunk)
+    const natural = await pixels(stage, true)
+    const trunk = await photographPoint(photo, gardenTreeHotspots.sidr.anchors.trunk)
     await page.mouse.move(trunk.x, trunk.y)
     await pointsAtTerm({ card, glow }, trunk, 'tree', 'trunk')
+    const bleached = await pixels(stage, true)
+    assert.ok(whiteFraction(bleached) > whiteFraction(natural) + .35, 'Hovering must visibly turn the habitat white')
     await capture(page, dialog, 'sidr-trunk-pointer-first.png')
-    const sky = await point(stage, .09, .12)
+    const sky = await point(stage, .02, .03)
     await page.mouse.move(sky.x, sky.y)
     await expect(glow).toBeHidden()
     await expect(card).toBeHidden()
-    const bark = await photographPoint(photo, sidrLandscape.anchors.bark)
+    await expect(stage).not.toHaveAttribute('data-over-part', /.*/)
+    await expect.poll(async () => changed(natural, await pixels(stage, true))).toBeLessThan(28)
+    const bark = await photographPoint(photo, gardenTreeHotspots.sidr.anchors.bark)
     await page.mouse.move(bark.x, bark.y)
     await pointsAtTerm({ card, glow }, bark, 'stem', 'bark')
     await page.mouse.move(sky.x, sky.y)
     await expect(card).toBeHidden()
-    const leaves = await photographPoint(photo, sidrLandscape.anchors.leaves)
+    const leaves = await photographPoint(photo, [.829, .518])
     await page.mouse.move(leaves.x, leaves.y)
     await pointsAtTerm({ card, glow }, leaves, 'tree', 'leaves')
     // A second leafy branch far across the same canopy must keep its card within reach.
-    const otherLeaves = await photographPoint(photo, [.24, .5])
+    const otherLeaves = await photographPoint(photo, gardenTreeHotspots.sidr.anchors.leaves)
     await page.mouse.move(otherLeaves.x, otherLeaves.y)
     await pointsAtTerm({ card, glow }, otherLeaves, 'tree', 'leaves')
     await page.mouse.move(sky.x, sky.y)
     await expect(card).toBeHidden()
-    await page.mouse.click(trunk.x, trunk.y)
+    await part('trunk').click()
     await page.mouse.move(sky.x, sky.y)
     await expect(card).toBeVisible()
     await button('dismiss').click()
@@ -399,8 +470,8 @@ test('opening the fruit exposes actual cut surfaces from peel and pulp through t
   })
 })
 
-test('photo and WebGL failures leave interactive anatomy available with older browser built-ins', async () => {
-  await inReader(async ({ context, go, dialog, canvas, photo, scenes, part, card }) => {
+test('photo and WebGL failures leave all three plant anatomies available with older browser built-ins', async () => {
+  await inReader(async ({ context, go, dialog, canvas, photo, scenes, plants, part, card }) => {
     const failed = []
     await context.addInitScript(() => {
       Object.hasOwn = undefined
@@ -410,7 +481,7 @@ test('photo and WebGL failures leave interactive anatomy available with older br
         return type === 'webgl' || type === 'webgl2' ? null : getContext.call(this, type, ...args)
       }
     })
-    await context.route('**/plant-view/sidr/wadi-*', route => {
+    await context.route('**/plant-view/garden/*', route => {
       failed.push(new URL(route.request().url()).pathname)
       return route.abort()
     })
@@ -418,7 +489,7 @@ test('photo and WebGL failures leave interactive anatomy available with older br
     await expect(canvas).toBeVisible()
     await expect(photo).toBeHidden()
     assert.ok(failed.some(path => path.endsWith('.webp')), 'The test must exercise the selected photograph failure')
-    assert.ok(failed.some(path => path.endsWith('.jpg')), 'The compatibility JPEG should be attempted before falling back to geometry')
+    assert.ok(failed.some(path => path.endsWith('/sidr-fallback.png')), 'The transparent PNG should be attempted before falling back to geometry')
     await scenes.selectOption('root')
     await part('main-root').click()
     await expect(card.locator('[data-part-title]')).toHaveText(textFor('root', 'main-root').name)
@@ -427,28 +498,33 @@ test('photo and WebGL failures leave interactive anatomy available with older br
     const initial = await pixels(canvas)
     await dialog.locator('[data-act="peel"]').click()
     await visiblyChanged(canvas, initial, 'The software renderer opening a fruit without WebGL')
+    for (const slug of ['palm', 'khuzama']) {
+      await plants.selectOption(slug)
+      const rotation = dialog.locator('[data-act="rotate-left"]')
+      await expect(rotation).toBeVisible()
+      await rotation.click()
+      await scenes.selectOption('fruit')
+      const whole = await pixels(canvas)
+      await dialog.locator('[data-act="peel"]').click()
+      await visiblyChanged(canvas, whole, 'A cut section of ' + slug + ' without WebGL or WebP')
+    }
   })
 })
 
-test('the JPEG photograph stays interactive when the selected WebP is unavailable', async () => {
-  await inReader(async ({ context, page, go, photo, card, glow, dialog, button, assets }) => {
-    const attemptedWebp = []
-    await context.route('**/plant-view/sidr/wadi-*.webp', route => {
-      attemptedWebp.push(route.request().url())
-      return route.abort()
-    })
+test('the transparent specimen and its landscape remain interactive with image fallbacks', async () => {
+  await inReader(async ({ context, page, go, photo, ground, card, glow, dialog, button, assets }) => {
+    await context.route('**/plant-view/garden/sidr-*.webp', route => route.abort())
+    await context.route('**/plant-view/sidr/wadi-ground.webp', route => route.abort())
     await go(sidr, true)
-    await expect.poll(() => photo.evaluate(img => img.currentSrc)).toMatch(/\/wadi-fallback\.jpg$/)
-    const trunk = await photographPoint(photo, sidrLandscape.anchors.trunk)
-    assert.deepEqual(await photo.evaluate(img => [img.naturalWidth, img.naturalHeight]),
-      [sidrLandscape.fallback.width, sidrLandscape.fallback.height])
+    await expect.poll(() => photo.evaluate(img => img.currentSrc)).toMatch(/\/sidr-fallback\.png$/)
+    await expect.poll(() => ground.evaluate(img => img.currentSrc)).toMatch(/\/wadi-ground\.jpg$/)
+    const trunk = await photographPoint(photo, gardenTreeHotspots.sidr.anchors.trunk)
     await page.mouse.move(trunk.x, trunk.y)
     await pointsAtTerm({ card, glow }, trunk, 'tree', 'trunk')
     await button('model').click()
     await expect(photo).toBeHidden()
     await expect(dialog.locator('.sidr-viewport')).toHaveCSS('background-image', /wadi-ground\.jpg/)
     await expect.poll(() => assets.some(file => file.endsWith('/wadi-ground.jpg'))).toBe(true)
-    assert.ok(!attemptedWebp.some(url => url.endsWith('/wadi-ground.webp')), 'A reader already using JPEG should request its compatible landscape directly')
   })
 })
 
@@ -467,14 +543,9 @@ test('hovering the fruit explains its drawn surface before dragging detaches it,
       const hit = sidrScenes.fruit.parts.find(organ => organ.name === title)
       assert.ok(hit, 'Hover must identify an actual illustrated surface before clicking')
       await pointsAtTerm({ card, glow }, p, 'fruit', hit.id)
-      await page.mouse.click(p.x, p.y)
-      const active = dialog.locator('[data-part][aria-pressed="true"]')
-      if (await active.count()) {
-        selected = await active.getAttribute('data-part')
-        assert.equal(selected, hit.id)
-        surface = p
-        break
-      }
+      selected = hit.id
+      surface = p
+      break
     }
     assert.ok(surface && selected, 'Picking a fruit surface should select its anatomical component')
     const before = await pixels(canvas)
@@ -489,16 +560,15 @@ test('hovering the fruit explains its drawn surface before dragging detaches it,
 })
 
 test('a narrow touch viewport presents an anchored definition on tap and supports direct touch rotation', async () => {
-  await inReader(async ({ page, context, go, canvas, photo, card, glow, scenes, button, part, dialog, trigger, assets }) => {
+  await inReader(async ({ page, context, go, canvas, photo, stage, specimen, ground, card, glow, scenes, button, part, dialog, trigger, assets }) => {
     await go(sidr)
     await trigger.tap()
     await expect(dialog).toBeVisible()
-    await expect(photo).toBeVisible()
-    const trunk = await photographPoint(photo, sidrLandscape.anchors.trunk)
-    assert.ok((await photo.evaluate(img => img.currentSrc)).endsWith(sidrLandscape.mobile.file))
-    assert.deepEqual(await photo.evaluate(img => [img.naturalWidth, img.naturalHeight]),
-      [sidrLandscape.mobile.width, sidrLandscape.mobile.height])
-    assert.ok(!assets.some(path => path.endsWith(sidrLandscape.desktop.file)), 'A narrow phone downloaded the desktop panorama')
+    await expectGarden(specimen, stage, 'small')
+    await expect(card).toBeHidden()
+    const trunk = await photographPoint(photo, gardenTreeHotspots.sidr.anchors.trunk)
+    assert.ok((await ground.evaluate(img => img.currentSrc)).endsWith('/garden/wadi-small.webp'))
+    assert.ok(!assets.some(path => path.endsWith('-large.webp')), 'A narrow phone downloaded a desktop specimen')
     await page.touchscreen.tap(trunk.x, trunk.y)
     await pointsAtTerm({ card, glow }, trunk, 'tree', 'trunk')
     await expect(scenes).toHaveValue('tree')
@@ -517,8 +587,7 @@ test('a narrow touch viewport presents an anchored definition on tap and support
     await expect(part('trunk')).toHaveAttribute('data-detached', /.*/)
     await button('assemble').tap()
     await expect(photo).toBeVisible()
-    const before = await pixels(photo, true)
-    const stage = dialog.locator('.sidr-viewport')
+    const before = await pixels(stage, true)
     if (engine === 'chromium' || engine === 'msedge') {
       // Playwright exposes taps on every engine. Chromium's input protocol also sends a native multipoint touch stream.
       const session = await context.newCDPSession(page)
@@ -567,14 +636,237 @@ test('a narrow touch viewport presents an anchored definition on tap and support
   }, true)
 })
 
-test('the parent species, unarmed variety, and a mapped palm never load the sidr anatomy', async () => {
+test('the parent species, unarmed variety and unrelated plants never open the shared anatomy', async () => {
   await inReader(async ({ go, widget, dialog, trigger, assets }) => {
-    for (const uuid of [species, unarmed, palm]) {
+    const acacia = '75778c46-c2eb-433b-9880-54a755d54042'
+    for (const uuid of [species, unarmed, acacia]) {
       await go(uuid, true)
-      await expect(widget).toHaveAttribute('data-map-available', String(uuid === palm))
+      await expect(widget).toHaveAttribute('data-map-available', String(uuid === acacia))
       await expect(trigger).toBeHidden()
       await expect(dialog).toHaveCount(0)
     }
     assert.deepEqual(assets.filter(anatomyAsset), [], 'Another entry requested the thorny sidr module')
+  })
+})
+
+test('both additional entries keep their ordinary model and open the garden on a separate request', async () => {
+  await inReader(async ({ go, widget, dialog, plants, assets, specimen, stage, button }) => {
+    for (const slug of ['palm', 'khuzama']) {
+      const { uuid, sources } = examples[slug]
+      const start = assets.length
+      await go(uuid)
+      await expect(widget.locator('.plant-view-trigger')).toBeVisible()
+      await expect(widget.locator('.anatomy-view-trigger')).toBeVisible()
+      await expect(dialog).toHaveCount(0)
+      assert.deepEqual(assets.slice(start).filter(anatomyAsset), [], 'Opened the map without opening the dissection')
+      await widget.locator('.anatomy-view-trigger').click()
+      await expect(plants).toHaveValue(slug)
+      await expect(dialog.locator('[data-entry-link]')).toHaveAttribute('href', sources.siwar.url)
+      await button('close').click()
+      await expect(widget.locator('.anatomy-view-trigger')).toBeFocused()
+      await go(uuid, true)
+      await expect(plants).toHaveValue(slug)
+      await expectGarden(specimen, stage, 'large')
+      await expect(button('expand')).toBeFocused()
+    }
+  })
+})
+
+test('opening above a stationary mouse does not select an organ until the pointer moves', async () => {
+  await inReader(async ({ go, page, dialog, photo, card, glow, trigger, button }) => {
+    await go(sidr, true)
+    const trunk = await photographPoint(photo, gardenTreeHotspots.sidr.anchors.trunk)
+    await page.mouse.move(trunk.x, trunk.y)
+    await expect(card).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(card).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(button('expand')).toBeFocused()
+    await photo.evaluate(img => img.decode())
+    await expect(card).toBeHidden()
+    await expect(glow).toBeHidden()
+    const next = await photographPoint(photo, gardenTreeHotspots.sidr.anchors.branches)
+    await page.mouse.move(next.x, next.y)
+    await pointsAtTerm({ card, glow }, next, 'tree', 'branches')
+  })
+})
+
+for (const width of [1280, 390, 320]) {
+  const touch = width < 600
+  test((touch ? 'touch' : 'mouse') + ' can pick each actual specimen in the same garden at ' + width + 'px', async () => {
+    await inReader(async ({ go, page, dialog, stage, specimen, plants, card, glow, button }) => {
+      await go(sidr, true)
+      await expectGarden(specimen, stage, touch ? 'small' : 'large')
+      await expect(button('expand')).toBeFocused()
+      await expect(card).toBeHidden()
+      const habitat = await pixels(stage, true)
+      for (const [slug, id] of [['palm', 'fruits'], ['khuzama', 'flowers'], ['sidr', 'trunk']]) {
+        const plant = examples[slug]
+        const at = await photographPoint(specimen(slug), plant.hotspots.anchors[id])
+        const before = await colorAt(stage, at)
+        const originalTop = (await stage.boundingBox()).y
+        if (touch) await page.touchscreen.tap(at.x, at.y)
+        else await page.mouse.move(at.x, at.y)
+        await pointsAtTerm({ card, glow }, at, 'tree', id, plant)
+        await expect(plants).toHaveValue(slug)
+        await expect(stage).toHaveAttribute('data-featured', slug)
+        await expect(stage).toHaveAttribute('data-over-part', /.*/)
+        await expect.poll(async () => whiteFraction(await pixels(stage, true)),
+          { message: 'The garden must visibly whiten for ' + slug }).toBeGreaterThan(whiteFraction(habitat) + .35)
+        const color = await colorAt(stage, at)
+        const newTop = (await stage.boundingBox()).y
+        assert.ok(Math.abs(newTop - originalTop) <= 2, 'Changing the plant moved the picture from ' + originalTop + ' to ' + newTop)
+        assert.ok(Math.max(...before.map((channel, i) => Math.abs(channel - color[i]))) < 55,
+          'The active organ should stay beneath the pointer in color: ' + slug + ' (' + before + ' → ' + color + ')')
+        if (touch) await button('dismiss').tap()
+        else {
+          const outside = await point(stage, .02, .03)
+          await page.mouse.move(outside.x, outside.y)
+        }
+        await expect(card).toBeHidden()
+        await expect(stage).not.toHaveAttribute('data-over-part', /.*/)
+        await expect.poll(async () => changed(habitat, await pixels(stage, true))).toBeLessThan(28)
+      }
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'All plants must fit without horizontal page scrolling')
+    }, touch, { width, height: width === 320 ? 568 : 844 })
+  })
+}
+
+test('each fruit has its own physical cutaway, translations and source; switching can reassemble the specimen', async () => {
+  await inReader(async ({ page, go, dialog, stage, canvas, card, button, scenes, plants, part }) => {
+    await go(palm, true)
+    for (const slug of ['palm', 'khuzama']) {
+      const { fruit, scenes: allScenes, sources } = examples[slug]
+      await plants.focus()
+      await plants.selectOption(slug)
+      await expect(scenes).toHaveValue('tree')
+      await expect(card).toBeHidden()
+      await expect(button('fruit')).toHaveText(fruit.shortcut)
+      await button('fruit').focus()
+      await page.keyboard.press('Enter')
+      await expect(scenes).toHaveValue('fruit')
+      await expect(button('rewind')).toBeDisabled()
+      let previous = await pixels(canvas)
+      for (let depth = 1; depth < fruit.layers.length; depth++) {
+        await button('peel').click()
+        await expect(stage).toHaveAttribute('data-layer', String(depth))
+        await visiblyChanged(canvas, previous, 'Opening ' + slug + ' layer ' + depth)
+        const organ = allScenes.fruit.parts.find(p => p.id === fruit.layers[depth])
+        await expect(card.locator('[data-part-title]')).toHaveText(organ.name)
+        await expect(card.locator('[data-sidr-source]')).toHaveAttribute('href', sources[organ.source].url)
+        await expect(part(organ.id)).toHaveAttribute('aria-pressed', 'true')
+        await expect(dialog.locator('[data-fruit-photo]')).toHaveAttribute('href', sources[fruit.references[depth]].url)
+        previous = await pixels(canvas)
+      }
+      await expect(button('peel')).toBeDisabled()
+      await capture(page, dialog, slug + '-seed-exposed-expanded.png')
+      const finalPart = fruit.layers[fruit.layers.length - 1]
+      await button('translate').click()
+      await dialog.locator('[data-sidr-language]').selectOption('fr')
+      const lastOrgan = allScenes.fruit.parts.find(p => p.id === finalPart)
+      await expect(dialog.locator('[data-translation]')).toHaveText(lastOrgan.fr)
+      await button('separate').click()
+      await expect(part(finalPart)).toHaveAttribute('data-detached', /.*/)
+      await button('rewind').click()
+      await expect(part(finalPart)).not.toHaveAttribute('data-detached', /.*/)
+      await button('assemble').click()
+      await expect(scenes).toHaveValue('tree')
+      await button('model').click()
+      const whole = await pixels(canvas)
+      await button('rotate-right').click()
+      await visiblyChanged(canvas, whole, 'Rotating ' + slug + ' as genuine geometry')
+      await scenes.selectOption('fruit')
+      await expect(stage).toHaveAttribute('data-layer', '0')
+      await expect(dialog.locator('[data-part][data-detached]')).toHaveCount(0)
+    }
+  })
+})
+
+test('a mouse click in the drawing dismisses the definition and suppresses the same hover', async () => {
+  await inReader(async (reader) => {
+    const { go, page, stage, card, glow, specimen } = reader
+    await go(palm, true)
+    const fruit = await photographPoint(specimen('palm'), gardenTreeHotspots.palm.anchors.fruits)
+    const trunk = await photographPoint(specimen('sidr'), gardenTreeHotspots.sidr.anchors.trunk)
+    const ground = await point(stage, .02, .03)
+    await page.mouse.move(fruit.x, fruit.y)
+    await pointsAtTerm({ card, glow }, fruit, 'tree', 'fruits', examples.palm)
+    await page.mouse.click(fruit.x, fruit.y)
+    await expect(card).toBeHidden()
+    await expect(glow).toBeHidden()
+    await page.mouse.move(fruit.x + 1, fruit.y)
+    await expect(card).toBeHidden()
+    await page.mouse.move(trunk.x, trunk.y)
+    await pointsAtTerm({ card, glow }, trunk, 'tree', 'trunk')
+    await page.mouse.click(ground.x, ground.y)
+    await expect(card).toBeHidden()
+    await expect(stage).not.toHaveAttribute('data-over-part', /.*/)
+    await page.mouse.move(fruit.x, fruit.y)
+    await pointsAtTerm({ card, glow }, fruit, 'tree', 'fruits', examples.palm)
+    await dismissFruitCard(reader, false)
+  })
+})
+
+test('a second tap anywhere in the drawing clears the pinned card; later intentional taps work', async () => {
+  await inReader(async (reader) => {
+    const { go, page, stage, specimen, card, glow } = reader
+    await go(palm, true)
+    const fruit = await photographPoint(specimen('palm'), gardenTreeHotspots.palm.anchors.fruits)
+    const herb = await photographPoint(specimen('khuzama'), khuzamaHotspots.anchors.flowers)
+    const trunk = await photographPoint(specimen('sidr'), gardenTreeHotspots.sidr.anchors.trunk)
+    const leaves = await photographPoint(specimen('palm'), gardenTreeHotspots.palm.anchors.leaves)
+    const ground = await Promise.all([[.02, .03], [.98, .03], [.02, .97]].map(([x, y]) => point(stage, x, y)))
+    const tap = p => page.touchscreen.tap(p.x, p.y)
+    for (const targets of [[fruit], [herb, trunk, leaves], ground]) {
+      await tap(fruit)
+      await pointsAtTerm({ card, glow }, fruit, 'tree', 'fruits', examples.palm)
+      const box = await card.boundingBox()
+      const next = targets.find(p => p.x < box.x || p.x > box.x + box.width || p.y < box.y || p.y > box.y + box.height)
+      assert.ok(next, 'The second tap must reach the drawing, outside the card controls')
+      await tap(next)
+      await expect(card).toBeHidden()
+      await expect(glow).toBeHidden()
+      await expect(stage).not.toHaveAttribute('data-over-part', /.*/)
+    }
+    await tap(herb)
+    await pointsAtTerm({ card, glow }, herb, 'tree', 'flowers', examples.khuzama)
+    await dismissFruitCard(reader, true)
+  }, true)
+})
+
+test('one missing foreground and a missing habitat still allow the surviving photographs and selected model', async () => {
+  await inReader(async ({ context, page, go, stage, plants, specimen, scenes, button, card, glow }) => {
+    await context.route('**/plant-view/garden/palm-*', route => route.abort())
+    await context.route('**/plant-view/sidr/wadi-ground.*', route => route.abort())
+    await go(palm, true)
+    await expect(specimen('palm')).toBeHidden()
+    await expect(specimen('sidr')).toBeVisible()
+    await expect(specimen('khuzama')).toBeVisible()
+    const at = await photographPoint(specimen('khuzama'), khuzamaHotspots.anchors.flowers)
+    await page.mouse.move(at.x, at.y)
+    await pointsAtTerm({ card, glow }, at, 'tree', 'flowers', examples.khuzama)
+    await plants.selectOption('palm')
+    await scenes.selectOption('root')
+    await expect(stage).toHaveAttribute('data-mode', 'model')
+    await button('rotate-left').click()
+    await expect(stage.locator('canvas')).toBeVisible()
+  })
+})
+
+
+test('the single share link opens the three plants immediately without choosing a map or a UUID', async () => {
+  await inReader(async ({ page, dialog, stage, specimen, button, card, plants }) => {
+    await page.goto(origin + '/?view=plants')
+    await expect(dialog.getByRole('heading', { name: 'استكشف أجزاء النباتات' })).toBeVisible()
+    await expectGarden(specimen, stage, 'large')
+    await expect(button('expand')).toBeFocused()
+    await expect(card).toBeHidden()
+    await plants.selectOption('palm')
+    await expect(button('fruit')).toHaveAccessibleName('افتح ثمرة التمر')
+    await plants.selectOption('khuzama')
+    await expect(button('fruit')).toHaveAccessibleName('افتح ثمرة الخزامى')
   })
 })

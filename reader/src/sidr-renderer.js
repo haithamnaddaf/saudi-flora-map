@@ -347,7 +347,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     }
     selected = hovered = isolated = ''
     fit = boundsFor(parts, initialPitch)
-    canopyFit = parts.some(p => p.id === 'trunk')
+    canopyFit = parts.some(p => p.id === 'roots') && parts.some(p => p.id === 'trunk' || p.id === 'stem')
       ? boundsFor(parts.filter(p => p.id !== 'roots'), initialPitch) : null
     gpu?.upload(parts)
     invalidate()
@@ -357,7 +357,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     const [x, y, z] = point
     return [width / 2 + (cy*x + sy*z)*c.scale, height / 2 - (cp*y - sp*(-sy*x + cy*z))*c.scale]
   }
-  const fruitAnchor = {skin:[.88,.30], pulp:[.81,.42], stone:[.79,.25], seeds:[.9,.48]}
+  const fruitAnchor = {skin:[.88,.30], pulp:[.81,.42], stone:[.79,.25], seeds:[.9,.48], 'date-seed':[.63,.48], endosperm:[.52,.4], embryo:[.52,.52], membrane:[.75,.42], wing:[.79,.4], 'fruit-wall':[.57,.36], seed:[.5,.45]}
   function anchor(id) {
     const part = parts.find(p => p.id === id)
     if (!part) return null
