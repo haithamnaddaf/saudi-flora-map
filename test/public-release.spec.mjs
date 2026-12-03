@@ -95,8 +95,15 @@ test('only the audited UUIDs have a view, and their public media exactly match t
   assert.deepEqual([...plantViews.keys()].sort(), [...pilot.keys()].sort())
   const viewDir = new URL('plant-view/', dist)
   const originals = new URL('public/plant-view/', projectRoot)
-  const files = ['orbit.js']
-  const expectedPaths = ['models/', 'spins/']
+  const landscapeBudgets = new Map([
+    ['sidr/wadi-mobile.webp', 250_000],
+    ['sidr/wadi-desktop.webp', 650_000],
+    ['sidr/wadi-ground.webp', 250_000],
+    ['sidr/wadi-ground.jpg', 250_000],
+    ['sidr/wadi-fallback.jpg', 300_000],
+  ])
+  const files = ['orbit.js', ...landscapeBudgets.keys()]
+  const expectedPaths = ['models/', 'spins/', 'sidr/']
   for (const [uuid, [slug, scientificName]] of pilot) {
     const row = atlas.plants.find(plant => plant.uuid === uuid)
     assert.equal(row.scientificName, scientificName)
@@ -129,12 +136,15 @@ test('only the audited UUIDs have a view, and their public media exactly match t
   for (const file of files) {
     const bytes = await readFile(new URL(file, viewDir))
     assert.deepEqual(bytes, await readFile(new URL(file, originals)), 'Changed release asset: ' + file)
+    if (landscapeBudgets.has(file)) {
+      assert.ok(bytes.length <= landscapeBudgets.get(file), 'Landscape asset exceeds its responsive budget: ' + file)
+    }
     if (file.endsWith('.webp')) {
       assert.equal(bytes.toString('ascii', 0, 4), 'RIFF')
       assert.equal(bytes.toString('ascii', 8, 12), 'WEBP')
     } else if (file.endsWith('.jpg')) {
       assert.deepEqual([...bytes.subarray(0, 2)], [255, 216])
-      assert.ok(bytes.length < 50_000, 'Compatibility frame exceeds the mobile budget')
+      if (file.startsWith('spins/')) assert.ok(bytes.length < 50_000, 'Compatibility frame exceeds the mobile budget')
     } else if (file.endsWith('.glb')) {
       assert.equal(bytes.toString('ascii', 0, 4), 'glTF')
       assert.equal(bytes.readUInt32LE(4), 2)
@@ -174,6 +184,8 @@ test('archived photographic assets retain their dictionary provenance and previo
 test('opening the map page or embedding its widget has no static dependency on the viewer or its media', async () => {
   const viewerFiles = assets.filter(entry => /^plant-viewer-[\w-]+\.js$/.test(entry.name))
   assert.equal(viewerFiles.length, 1, 'The viewer must have a separately loadable module')
+  const sidrFiles = assets.filter(entry => /^sidr-viewer-[\w-]+\.js$/.test(entry.name))
+  assert.equal(sidrFiles.length, 1, 'The educational view must load separately from ordinary map entries')
   const viewerName = viewerFiles[0].name
   const doc = new JSDOM(index).window.document
   const linked = [...doc.querySelectorAll('script[src], link[href], img[src]')].map(node => node.getAttribute('src') ?? node.getAttribute('href'))
@@ -197,8 +209,9 @@ test('opening the map page or embedding its widget has no static dependency on t
   const page = new URL(doc.querySelector('script[type="module"][src]').getAttribute('src'), dist)
   const widget = new URL('assets/flora-map.js', dist)
   const viewer = new URL('assets/' + viewerName, dist)
+  const sidrViewer = new URL('assets/' + sidrFiles[0].name, dist)
   const initial = await staticImports([widget, ...linked.filter(url => url.endsWith('.js')).map(url => new URL(url, dist))])
-  for (const url of initial) assert.ok(url !== viewer.href && !url.includes('/plant-view/'), 'Eager viewer import: ' + url)
+  for (const url of initial) assert.ok(url !== viewer.href && url !== sidrViewer.href && !url.includes('/plant-view/'), 'Eager viewer import: ' + url)
   const embedded = await staticImports([widget, viewer])
   assert.ok(!embedded.has(page.href), 'The embedded widget and viewer must not execute the standalone page')
   doc.defaultView.close()

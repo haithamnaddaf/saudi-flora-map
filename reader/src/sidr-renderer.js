@@ -1,4 +1,6 @@
 // The same Y-up triangles drive the GPU, the software fallback and visible-surface picking.
+import { sidrMaterial, sidrShaders, halfVector, createSidrRaster } from './sidr-surfaces.js'
+import { sidrSprigs, onSidrLeaf } from './sidr-sprigs.js'
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v))
 const rad = Math.PI / 180
 const zero = [0, 0, 0]
@@ -32,13 +34,7 @@ function prepare(mesh) {
       normals[v + 1] += ny
       normals[v + 2] += nz
     }
-    const len = Math.hypot(nx, ny, nz) || 1
-    const light = 0.73 + 0.27 * Math.abs((-0.33 * nx + 0.78 * ny + 0.53 * nz) / len)
-    const rgb = [0, 1, 2].map((k) =>
-      clamp(Math.round((colors[a + k] + colors[b + k] + colors[c + k]) * 85 * light), 0, 255),
-    )
-    const lit = rgb.map((v, k) => Math.round(0.72 * v + 0.28 * [241, 190, 85][k]))
-    faces.push({ a, b, c, depth: 0, color: 'rgb(' + rgb.join(',') + ')', glow: 'rgb(' + lit.join(',') + ')' })
+    faces.push({ a, b, c })
   }
   for (let i = 0; i < normals.length; i += 3) {
     const len = Math.hypot(normals[i], normals[i + 1], normals[i + 2]) || 1
@@ -48,6 +44,7 @@ function prepare(mesh) {
   }
   return {
     ...mesh,
+    material: sidrMaterial(mesh.uv ? 'sprig' : mesh.id),
     normals,
     faces,
     projected: new Float32Array(p.length),
@@ -77,22 +74,36 @@ function hardware(canvas) {
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error('Anatomy shader compilation failed')
     gl.attachShader(program, sh)
   }
-  compile(
-    gl.VERTEX_SHADER,
-    'attribute vec3 pos, rgb, normal; uniform vec4 rot; uniform vec3 shift; uniform vec2 scale; uniform float active; varying vec3 shade; void main(){vec3 v=pos+shift; float x=rot.x*v.x+rot.y*v.z; float z=-rot.y*v.x+rot.x*v.z; float y=rot.z*v.y-rot.w*z; float depth=rot.w*v.y+rot.z*z; gl_Position=vec4(x*scale.x,y*scale.y,-depth/12.0,1.0); float light=.74+.26*abs(dot(normalize(normal+vec3(.00001)),vec3(-.33,.78,.53))); shade=mix(rgb*light,vec3(.95,.74,.33),active*.30);}',
-  )
-  compile(
-    gl.FRAGMENT_SHADER,
-    'precision mediump float; varying vec3 shade; void main(){gl_FragColor=vec4(shade,1.);}',
-  )
+  compile(gl.VERTEX_SHADER, sidrShaders.vertexShader)
+  compile(gl.FRAGMENT_SHADER, sidrShaders.fragmentShader)
   gl.linkProgram(program)
   for (const sh of shaders) gl.deleteShader(sh)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error('Anatomy shader link failed')
   const attrs = ['pos', 'rgb', 'normal'].map((n) => gl.getAttribLocation(program, n))
+  const leafAttr = gl.getAttribLocation(program, 'leafUV')
   const uniforms = Object.fromEntries(
-    ['rot', 'shift', 'scale', 'active'].map((n) => [n, gl.getUniformLocation(program, n)]),
+    ['rot', 'shift', 'scale', 'active', 'material', 'surface', 'halfDir', 'ambient', 'paintLeaves'].map((n) => [n, gl.getUniformLocation(program, n)]),
   )
+  const maps = new Map()
+  function bindMaterial(material) {
+    if (!maps.has(material.kind)) {
+      const texture = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      const size = material.kind === 'sprig' ? sidrSprigs().size : sidrShaders.tileSize
+      const data = material.kind === 'sprig' ? sidrSprigs().gpuData : material.tile
+      const format = material.kind === 'sprig' ? gl.RGBA : gl.LUMINANCE
+      gl.texImage2D(gl.TEXTURE_2D, 0, format, size, size, 0, format, gl.UNSIGNED_BYTE, data)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      gl.generateMipmap(gl.TEXTURE_2D)
+      maps.set(material.kind, texture)
+    } else gl.bindTexture(gl.TEXTURE_2D, maps.get(material.kind))
+    gl.uniform4f(uniforms.material, material.u, material.v, material.gloss, material.leaf)
+    gl.uniform1f(uniforms.ambient,material.ambient)
+    gl.uniform1f(uniforms.paintLeaves, material.kind === 'sprig' ? 1 : 0)
+  }
   gl.useProgram(program)
+  gl.uniform1i(uniforms.surface, 0)
   gl.enable(gl.DEPTH_TEST)
   gl.disable(gl.CULL_FACE)
   gl.clearColor(0, 0, 0, 0)
@@ -113,6 +124,7 @@ function hardware(canvas) {
         part.colors,
         part.normals,
         ids instanceof Uint16Array ? ids : new Uint16Array(ids),
+        ...(part.uv ? [part.uv] : []),
       ].entries()) {
         const buf = gl.createBuffer(),
           target = i === 3 ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER
@@ -126,6 +138,7 @@ function hardware(canvas) {
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.uniform4fv(uniforms.rot, camera.rotation)
+    gl.uniform3fv(uniforms.halfDir, halfVector(camera.rotation))
     gl.uniform2f(uniforms.scale, (2 * camera.scale) / camera.width, (2 * camera.scale) / camera.height)
     for (const p of parts) {
       for (let i = 0; i < 3; i++) {
@@ -133,6 +146,15 @@ function hardware(canvas) {
         gl.enableVertexAttribArray(attrs[i])
         gl.vertexAttribPointer(attrs[i], 3, gl.FLOAT, false, 0, 0)
       }
+      if (p.uv) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, p.buffers[4])
+        gl.enableVertexAttribArray(leafAttr)
+        gl.vertexAttribPointer(leafAttr, 2, gl.FLOAT, false, 0, 0)
+      } else {
+        gl.disableVertexAttribArray(leafAttr)
+        gl.vertexAttrib2f(leafAttr, 0, 0)
+      }
+      bindMaterial(p.material)
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.buffers[3])
       gl.uniform3fv(uniforms.shift, offset(p))
       gl.uniform1f(uniforms.active, p.emphasis)
@@ -144,6 +166,7 @@ function hardware(canvas) {
     free,
     paint,
     dispose() {
+      for (const map of maps.values()) gl.deleteTexture(map)
       gl.deleteProgram(program)
     },
   }
@@ -168,7 +191,10 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     frame = 0,
     dirty = true,
     closed = false
-  let fit = { center: zero, width: 2, height: 2 }
+  let fit = { center: zero, width: 2, height: 2 }, canopyFit = null
+  function rootsVisible() {
+    return !canopyFit || selected === 'roots' || isolated === 'roots' || offsets.has('roots')
+  }
   const stage = canvas.parentElement
   function software() {
     const replacement = canvas.cloneNode(false)
@@ -189,15 +215,16 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
   }
   function camera() {
     const focus = isolated && parts.find((p) => p.id === isolated)
+    const bounds = rootsVisible() ? fit : canopyFit
     const scale = focus
       ? (0.75 * Math.min(width, height)) / Math.max(0.006, focus.span)
-      : 0.82 * Math.min(width / fit.width, height / fit.height)
+      : 0.82 * Math.min(width / bounds.width, height / bounds.height)
     return {
       width,
       height,
       rotation: [Math.cos(yaw * rad), Math.sin(yaw * rad), Math.cos(pitch * rad), Math.sin(pitch * rad)],
       scale: scale * zoom,
-      center: focus ? focus.center : fit.center,
+      center: focus ? focus.center : bounds.center,
     }
   }
   function shift(p, c) {
@@ -226,36 +253,10 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     }
     dirty = false
   }
-  function softwarePaint(vis) {
-    const triangles = []
-    for (const p of vis) {
-      const pts = p.projected
-      for (const f of p.faces) {
-        f.depth = pts[f.a + 2] + pts[f.b + 2] + pts[f.c + 2]
-        f.part = p
-        triangles.push(f)
-      }
-    }
-    triangles.sort((a, b) => a.depth - b.depth)
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.lineWidth = 0.7 / dpr
-    ctx.lineJoin = 'round'
-    ctx.clearRect(0, 0, width, height)
-    for (const f of triangles) {
-      const pts = f.part.projected
-      ctx.fillStyle = ctx.strokeStyle = f.part.emphasis > 0.22 ? f.glow : f.color
-      ctx.beginPath()
-      ctx.moveTo(pts[f.a], pts[f.a + 1])
-      ctx.lineTo(pts[f.b], pts[f.b + 1])
-      ctx.lineTo(pts[f.c], pts[f.c + 1])
-      ctx.closePath()
-      ctx.fill()
-      // Cover antialiased seams between coplanar triangles in the Canvas 2D fallback.
-      ctx.stroke()
-    }
-  }
+  const softwarePaint = createSidrRaster()
   function visible() {
-    return isolated ? parts.filter((p) => p.id === isolated) : parts
+    if (isolated) return parts.filter((p) => p.id === isolated)
+    return rootsVisible() ? parts : parts.filter((p) => p.id !== 'roots')
   }
   function invalidate() {
     dirty = true
@@ -279,7 +280,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     if (gpu) gpu.paint(vis, c, (p) => shift(p, c))
     else {
       project(vis, c)
-      softwarePaint(vis)
+      softwarePaint(ctx, width, height, vis, c)
     }
     if (animate) invalidate()
   }
@@ -294,7 +295,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     const box = stage.getBoundingClientRect()
     width = Math.max(1, box.width)
     height = Math.max(1, box.height)
-    dpr = Math.min(2, window.devicePixelRatio || 1)
+    dpr = gpu ? Math.min(2, window.devicePixelRatio || 1) : Math.min(1.5, Math.max(1.25, window.devicePixelRatio || 1))
     canvas.width = Math.round(width * dpr)
     canvas.height = Math.round(height * dpr)
     invalidate()
@@ -303,25 +304,16 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
   observer?.observe(stage)
   window.addEventListener('resize', resize)
   resize()
-  function setScene(meshes, sceneOffsets, initialPitch = 8) {
-    gpu?.free(parts)
-    parts = meshes.map(prepare)
-    offsets = sceneOffsets
-    homePitch = initialPitch
-    yaw = 0
-    pitch = homePitch
-    zoom = 1
-    selected = hovered = isolated = ''
-    // Fit the complete initial silhouette, including the root and the highest leaf.
-    const cp = Math.cos(pitch * rad),
-      sp = Math.sin(pitch * rad)
+  function boundsFor(meshes, angle) {
+    const cp = Math.cos(angle * rad),
+      sp = Math.sin(angle * rad)
     let left = Infinity,
       right = -Infinity,
       bottom = Infinity,
       top = -Infinity,
       near = Infinity,
       far = -Infinity
-    for (const part of parts) {
+    for (const part of meshes) {
       const p = part.positions
       for (let i = 0; i < p.length; i += 3) {
         const y = cp * p[i + 1] - sp * p[i + 2],
@@ -336,13 +328,62 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     }
     const midY = (top + bottom) / 2,
       midZ = (far + near) / 2
-    fit = {
+    return {
       center: [(left + right) / 2, cp * midY + sp * midZ, -sp * midY + cp * midZ],
       width: Math.max(0.01, right - left),
       height: Math.max(0.01, top - bottom),
     }
+  }
+
+  function setScene(meshes, sceneOffsets, initialPitch = 8, keepCamera = false) {
+    gpu?.free(parts)
+    parts = meshes.map(prepare)
+    offsets = sceneOffsets
+    homePitch = initialPitch
+    if (!keepCamera) {
+      yaw = 0
+      pitch = homePitch
+      zoom = 1
+    }
+    selected = hovered = isolated = ''
+    fit = boundsFor(parts, initialPitch)
+    canopyFit = parts.some(p => p.id === 'trunk')
+      ? boundsFor(parts.filter(p => p.id !== 'roots'), initialPitch) : null
     gpu?.upload(parts)
     invalidate()
+  }
+  function screenPoint(point, c = camera()) {
+    const [cy, sy, cp, sp] = c.rotation
+    const [x, y, z] = point
+    return [width / 2 + (cy*x + sy*z)*c.scale, height / 2 - (cp*y - sp*(-sy*x + cy*z))*c.scale]
+  }
+  const fruitAnchor = {skin:[.88,.30], pulp:[.81,.42], stone:[.79,.25], seeds:[.9,.48]}
+  function anchor(id) {
+    const part = parts.find(p => p.id === id)
+    if (!part) return null
+    const c = camera(), off = shift(part, c)
+    const center = screenPoint(part.center.map((v,i) => v + off[i]), c)
+    if (!fruitAnchor[id]) return center
+    // A stone surrounds the seeds: its bounding-box centre can belong to another part.
+    // Find an actual visible triangle of the requested layer, including after rotation.
+    if (dirty) project(visible(), c)
+    const pts = part.projected
+    let left=Infinity, right=-Infinity, top=Infinity, bottom=-Infinity
+    for (let i=0; i<pts.length; i+=3) {
+      left=Math.min(left,pts[i]); right=Math.max(right,pts[i])
+      top=Math.min(top,pts[i+1]); bottom=Math.max(bottom,pts[i+1])
+    }
+    const [u,v]=fruitAnchor[id]
+    const probes=[[u,v],[u,.55],[.72,.28],[.83,.65],[.25,.28],[.22,.68],[.5,.16],[.43,.5],[.88,.5],[.12,.52]]
+    for (const [px,py] of probes) {
+      const x=left+px*(right-left), y=top+py*(bottom-top)
+      if (pick(x,y)===id) return [x,y]
+    }
+    return null
+  }
+  function groundPoint() {
+    const c = camera()
+    return screenPoint([-c.center[0], -.80-c.center[1], -c.center[2]], c)
   }
   function pick(x, y) {
     const vis = visible()
@@ -371,6 +412,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
         const b = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / den,
           c = 1 - a - b
         if (a < 0 || b < 0 || c < 0) continue
+        if (p.uv && !onSidrLeaf(p.uv, f.a / 3 * 2, f.b / 3 * 2, f.c / 3 * 2, a, b)) continue
         const z = a * pts[f.a + 2] + b * pts[f.b + 2] + c * pts[f.c + 2]
         if (z > best) {
           best = z
@@ -403,6 +445,8 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
   }
   return {
     setScene,
+    anchor,
+    groundPoint,
     pick,
     movePart,
     separate,

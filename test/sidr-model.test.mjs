@@ -3,6 +3,25 @@ import test from 'node:test'
 import { sidrScenes, sidrSources } from '../reader/src/sidr-content.js'
 import { buildSidrScene } from '../reader/src/sidr-geometry.js'
 
+test('the plant examples and the definitions of their parts each lead to the relevant references', () => {
+  const speciesAccounts = new Set(['siwar', 'ncvc', 'riyadh', 'agroforestry', 'flora', 'doh', 'sidrFruit', 'sidrStone'])
+  const cited = new Set()
+  for (const scene of Object.values(sidrScenes)) {
+    const sceneReferences = [scene.source, ...(scene.references || [])]
+    for (const key of sceneReferences) {
+      assert.ok(sidrSources[key]?.url, 'missing reference for scene ' + scene.name)
+      cited.add(key)
+    }
+    for (const part of scene.parts) {
+      assert.ok(!speciesAccounts.has(part.source), 'the general definition of ' + part.name + ' needs a morphology reference')
+      cited.add(part.source)
+    }
+  }
+  assert.deepEqual(cited, new Set(Object.keys(sidrSources)))
+  assert.ok(sidrScenes.fruit.references.includes('sidrFruit'), 'Saudi photograph of the cut fruit')
+  assert.equal(sidrScenes.fruit.source, 'sidrStone', 'photograph of the open endocarp and seeds')
+})
+
 test('every illustrated part of the thorny sidr has geometry, names, a source and a reachable scene', () => {
   const seen = new Set()
   function walk(key) {

@@ -14,6 +14,7 @@ const referenceFiles = {
   'OFL.txt': 'node_modules/@fontsource/ibm-plex-sans-arabic/LICENSE'
 }
 const viewFiles = ['orbit.js', ...Array.from(plantViews.values(), ({ slug }) => 'models/' + slug + '.glb')]
+viewFiles.push('sidr/wadi-desktop.webp', 'sidr/wadi-mobile.webp', 'sidr/wadi-fallback.jpg', 'sidr/wadi-ground.webp', 'sidr/wadi-ground.jpg')
 // Keep the already-published photographs at their original URLs.
 for (const { slug, featuredDelivery } of photoReferences.plants) {
   if (!featuredDelivery) continue
