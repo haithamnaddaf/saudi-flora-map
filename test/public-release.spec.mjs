@@ -18,6 +18,7 @@ const pilot = new Map([
   ['c3437b95-de08-4c35-bdcd-2429b81d3746', ['adenium', 'Adenium obesum']],
   ['0eb38a71-2f5a-494d-890b-2a38b2d95014', ['lavender', 'Lavandula dentata']],
   ['a29bd48b-4cab-4ac9-851d-ef702fb3bdd9', ['prickly-pear', 'Opuntia ficus-indica']],
+  ['f4fed0ca-96e4-4b9c-9474-e6e94f619a1a', ['khuzama', 'Horwoodia dicksoniae']],
 ])
 const indexUrl = 'https://reader.example/'
 const atlasFilename = /^public-atlas-[a-f0-9]{16}\.json$/
@@ -149,7 +150,7 @@ test('only the audited UUIDs have a view, and their public media exactly match t
 test('archived photographic assets retain their dictionary provenance and previous public URLs', async () => {
   const provenance = await json('docs/plant-viewer-provenance.json', projectRoot)
   assert.equal(provenance.revision, 'photo-1')
-  assert.deepEqual(provenance.plants.map(p => p.gallery.length), [4, 2, 4, 4, 3, 4])
+  assert.deepEqual(provenance.plants.map(p => p.gallery.length), [4, 2, 4, 4, 3, 4, 4])
   assert.deepEqual(provenance.plants.filter(p => p.featuredDelivery).map(p => p.slug), ['palm', 'acacia', 'mangrove', 'adenium', 'lavender'])
   for (const plant of provenance.plants) {
     assert.equal(plantViews.get(plant.uuid).slug, plant.slug)

@@ -277,6 +277,44 @@
           "sha256": "69caabaa771ae6ae48d433024eeff2999f3f617f9245d771c19f786db0ce76d6"
         }
       ]
+    },
+    {
+      "slug": "khuzama",
+      "uuid": "f4fed0ca-96e4-4b9c-9474-e6e94f619a1a",
+      "name": "خزامى",
+      "dictionaryEntry": "https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?id=f4fed0ca-96e4-4b9c-9474-e6e94f619a1a",
+      "featuredImage": "https://siwar.ksaa.gov.sa/s-images/e06aac22-3f55-48f3-a77b-c692aff8874e.jpeg",
+      "featuredImageNote": null,
+      "gallery": [
+        {
+          "order": 1,
+          "url": "https://siwar.ksaa.gov.sa/s-images/e06aac22-3f55-48f3-a77b-c692aff8874e.jpeg",
+          "width": 1600,
+          "height": 1068,
+          "sha256": "d721c2431199893ef7af4b80f74ad637afb5265382d02b25142108ba59951443"
+        },
+        {
+          "order": 2,
+          "url": "https://siwar.ksaa.gov.sa/s-images/57f54261-0975-4aa8-8b30-a7a6897f2706.jpeg",
+          "width": 1600,
+          "height": 1068,
+          "sha256": "452e40a9e0d463a17e4b238e09bf6928d9255233149acf16ecbd4449a35dfc19"
+        },
+        {
+          "order": 3,
+          "url": "https://siwar.ksaa.gov.sa/s-images/9cdc5790-1c07-4709-b885-2f8f3a80babf.jpeg",
+          "width": 1600,
+          "height": 1068,
+          "sha256": "9626e770260cd4bc92b5ba250320ba28ba0da727b97595f616bfb86d321f8cc2"
+        },
+        {
+          "order": 4,
+          "url": "https://siwar.ksaa.gov.sa/s-images/18e4e3bc-f9b6-4fc7-94dd-e522b9f5cfa1.jpeg",
+          "width": 1600,
+          "height": 1068,
+          "sha256": "0564f5065f061e6963d17cceca8131863493f33aafdb4734c25cad82a6283605"
+        }
+      ]
     }
   ]
 }
