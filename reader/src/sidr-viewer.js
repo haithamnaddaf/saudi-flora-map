@@ -3,6 +3,7 @@ import { anatomyPlants, anatomyFor } from './anatomy-plants.js'
 import { gardenProfiles } from './garden-profiles.js'
 import { mountGarden } from './garden-field.js'
 import { createSidrRenderer } from './sidr-renderer.js'
+import { palmSeedScene, palmSeedViews, palmWitnesses } from './palm-quran-map.js'
 
 let nextId = 0
 const homeAngles = { tree: 5, root: 4, stem: 23, twig: 6, leaf: 3, flower: 7, corolla: 7, fruit: 7, seed: 4 }
@@ -47,6 +48,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
             <a class="sidr-citation" data-sidr-source target="_blank" rel="noopener noreferrer"></a>
             <div class="sidr-part-actions">
               <button type="button" data-act="detail" class="sidr-primary" hidden></button>
+              <button type="button" data-act="quran" aria-expanded="false" aria-controls="${prefix}-quran" hidden>في القرآن الكريم</button>
               <button type="button" data-act="translate" aria-expanded="false" aria-controls="${prefix}-languages">ترجمة الاسم</button>
             </div>
             <div id="${prefix}-languages" class="sidr-languages" hidden>
@@ -57,7 +59,9 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
         </section>
         <p id="${prefix}-tip" class="sidr-tip"></p>
       </div>
+      <section class="palm-witness" id="${prefix}-quran" data-palm-quran hidden></section>
       <div class="sidr-navigation">
+        <div class="sidr-seed-views" role="group" aria-label="أوجه نواة التمرة وبدء إنباتها" hidden></div>
         <div class="sidr-fruit-actions" hidden>
           <button type="button" data-act="peel" class="sidr-primary"></button>
           <button type="button" data-act="rewind">أعِد الطبقة السابقة</button>
@@ -103,7 +107,17 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   let expanded = false, closed = false, pointer = null, firstPointer = initialPointer
   let suppressedHover = null, pendingHide = 0, layoutFrame = 0, swallowStageClick = false
   let lock, releaseLegacy, cardObserver
-  const scene = () => scenes[sceneId]
+  const panel = get('[data-palm-quran]'), seedViews = get('.sidr-seed-views')
+  let seedView = 'section', witnessPanel = null, witnessRequest = 0
+  const palmSeed = () => specimen.key === 'palm' && sceneId === 'seed'
+  const scene = () => palmSeed() ? palmSeedScene(scenes.seed, seedView) : scenes[sceneId]
+  for (const [id, view] of Object.entries(palmSeedViews)) {
+    const button = doc.createElement('button')
+    button.type = 'button'
+    button.dataset.seedView = id
+    button.textContent = view.label
+    seedViews.append(button)
+  }
   const hasGarden = () => anatomyPlants.some(plant => field.available(plant.key))
   const announce = (message) => {
     status.textContent = message
@@ -190,6 +204,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     card.dataset.expanded = String(definitionOpen)
     reveal.setAttribute('aria-expanded', String(definitionOpen))
     get('[data-definition-body]').hidden = !definitionOpen
+    action('quran').hidden = !definitionOpen || !palmWitnesses(specimen.key, sceneId, activePart?.id).length
     if (!activePart) return
     const part = activePart
     card.dataset.partId = part.id
@@ -218,6 +233,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   }
   function clearSelection() {
     stopTimer()
+    closeWitness()
     activePart = origin = null
     pinned = definitionOpen = translated = false
     renderer?.select('')
@@ -225,6 +241,41 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     setGlow(null)
     updateCard()
     updateChips()
+  }
+  function closeWitness(restoreFocus = false) {
+    if (panel.hidden && !witnessPanel) return
+    witnessRequest++
+    witnessPanel?.dispose()
+    witnessPanel = null
+    panel.hidden = true
+    panel.removeAttribute('aria-busy')
+    panel.removeAttribute('aria-labelledby')
+    panel.removeAttribute('data-current-witness')
+    panel.replaceChildren()
+    action('quran').setAttribute('aria-expanded', 'false')
+    if (restoreFocus && !action('quran').hidden) action('quran').focus()
+  }
+  async function openWitness() {
+    if (!panel.hidden) return closeWitness(true)
+    const keys = palmWitnesses(specimen.key, sceneId, activePart?.id)
+    if (!definitionOpen || !keys.length) return
+    const request = ++witnessRequest
+    action('quran').setAttribute('aria-expanded', 'true')
+    panel.hidden = false
+    panel.setAttribute('aria-busy', 'true')
+    panel.textContent = 'جارٍ تحميل الشاهد…'
+    try {
+      const { mountPalmQuran } = await import('./palm-quran-panel.js')
+      if (request !== witnessRequest || closed) return
+      witnessPanel = mountPalmQuran(panel, keys)
+      witnessPanel.focus()
+    } catch {
+      if (request !== witnessRequest || closed) return
+      panel.innerHTML = '<p role="alert">تعذّر تحميل الشاهد. تحقق من اتصالك ثم أعد المحاولة.</p><button type="button" data-act="retry-quran">إعادة المحاولة</button> <button type="button" data-act="close-quran">العودة إلى الجزء</button>'
+      action('retry-quran').focus()
+    } finally {
+      if (request === witnessRequest) panel.removeAttribute('aria-busy')
+    }
   }
   function delayedLeave() {
     if (pendingHide || pinned) return
@@ -277,6 +328,11 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   function navigation() {
     stage.dataset.mode = photoMode ? 'landscape' : 'model'
     stage.dataset.scene = sceneId
+    seedViews.hidden = !palmSeed()
+    if (palmSeed()) {
+      stage.dataset.seedView = seedView
+      for (const button of seedViews.children) button.setAttribute('aria-pressed', String(button.dataset.seedView === seedView))
+    } else delete stage.dataset.seedView
     const exploded = !photoMode && sceneId === 'tree'
     stage.toggleAttribute('data-exploded', exploded)
     sceneSelect.options[0].text = exploded ? 'الأجزاء المفكّكة' : scenes.tree.name
@@ -314,13 +370,14 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   function buildModel() {
     if (!renderer) renderer = createSidrRenderer(get('.sidr-canvas'), reducedMotion)
     const vertical = sceneId === 'tree' ? { vertical: true, build: profile.build } : undefined
-    renderer.setScene(profile.build(sceneId, fruitStage), new Map(), homeAngles[sceneId], false, vertical)
+    renderer.setScene(profile.build(sceneId, fruitStage, palmSeed() ? seedView : undefined), new Map(), homeAngles[sceneId], false, vertical)
   }
   function showScene(id, natural = true) {
     if (!Object.prototype.hasOwnProperty.call(scenes, id)) return
     clearSelection()
     pointer = suppressedHover = null
     stage.removeAttribute('data-clean-view')
+    if (id !== 'seed' || sceneId !== 'seed') seedView = 'section'
     sceneId = sceneSelect.value = id
     photoMode = id === 'tree' && natural && hasGarden()
     if (id !== 'fruit') fruitStage = 0
@@ -361,6 +418,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     const part = lookup(id)
     if (!part) return
     stopTimer()
+    closeWitness()
     const neededStage = profile.minStage?.[id] ?? fruit.layers.indexOf(id)
     if (sceneId === 'fruit' && neededStage > fruitStage) {
       fruitStage = neededStage
@@ -411,6 +469,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   function cleanup() {
     if (closed) return
     closed = true
+    closeWitness()
     stopTimer()
     cancelAnimationFrame(layoutFrame)
     cardObserver?.disconnect()
@@ -428,7 +487,8 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     cleanup()
   }
   function escape() {
-    if (!card.hidden) {
+    if (!panel.hidden) closeWitness(true)
+    else if (!card.hidden) {
       clearSelection()
       stage.focus({ preventScroll: true })
     } else if (expanded) {
@@ -438,6 +498,11 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   }
   function handle(which) {
     if (which === 'close') return close()
+    if (which === 'close-quran') return closeWitness(true)
+    if (which === 'retry-quran') {
+      closeWitness()
+      return openWitness()
+    }
     if (which === 'expand') return setExpanded(!expanded)
     if (which === 'assemble' || which === 'explode') {
       const assemble = which === 'assemble'
@@ -458,10 +523,12 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       return
     }
     if (!activePart) return
+    if (which === 'quran') return openWitness()
     if (which === 'definition') {
       stopTimer()
       pinned = true
       definitionOpen = !definitionOpen
+      if (!definitionOpen) closeWitness()
       translated = false
       renderer?.select(activePart.id)
       updateChips()
@@ -508,7 +575,11 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   )
   dialog.addEventListener('click', (e) => {
     const b = e.target.closest('button')
-    if (b?.dataset.part) {
+    if (b?.dataset.seedView && palmSeed() && Object.hasOwn(palmSeedViews, b.dataset.seedView)) {
+      seedView = b.dataset.seedView
+      showScene('seed')
+      announce('عُرض ' + palmSeedViews[seedView].label)
+    } else if (b?.dataset.part) {
       if (photoMode) showScene('tree', false)
       pin(b.dataset.part)
       revealCard()

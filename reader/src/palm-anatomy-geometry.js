@@ -4,6 +4,7 @@ import {
   TAU, UP, FRONT, Part, add, sub, scale, mix, dot, cross, unit, offset, horizontal,
   rgb, tint, seeded, frame, tube, taper, curve, blade, ellipsoid, outerSurface, sectionLayer,
 } from './sidr-shapes.js'
+import { seedProfile, drawKernel, exteriorPalmSeed, palmMembraneStudy } from './palm-seed-studies.js'
 
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
 const leafGreen = rgb(0x718758)
@@ -143,10 +144,20 @@ function dateBunch(stalk, fruits, node, angle, size, rng) {
   }
 }
 
+const palmSeed = 853701
+const palmBase = [0, -0.80, 0]
+const mainTrunk = (part, rng) => trunk(part, palmBase, 1.40, 0.073, [0.054, 0, -0.017], rng)
+
+export function buildPalmTrunkWitness() {
+  const part = new Part('trunk')
+  mainTrunk(part, seeded(palmSeed))
+  return [part.finish()]
+}
+
 function wholePalm() {
   const g = parts('roots', 'trunk', 'leaves', 'offshoots', 'bunches', 'fruits')
-  const rng = seeded(853701), base = [0, -0.80, 0]
-  const crown = trunk(g.trunk, base, 1.40, 0.073, [0.054, 0, -0.017], rng)
+  const rng = seeded(palmSeed), base = palmBase
+  const crown = mainTrunk(g.trunk, rng)
   fillCrown(g.leaves, crown, 1, 46, rng)
   for (const [a, s] of [[0.23, 0.80], [1.75, 1.04], [3.15, 0.84], [4.70, 0.75]])
     dateBunch(g.bunches, g.fruits, offset(crown, UP, -0.078), a, s, rng)
@@ -473,11 +484,6 @@ function maleFlower() {
   return inclineFlower(g)
 }
 
-const grooveAngle = 2.10
-const dorsalAngle = grooveAngle + Math.PI
-// A longitudinal slice including the channel at one margin and the dorsal
-// germination pore at the opposite margin. Kept sectors face away from +Z.
-const seedCut = [grooveAngle - 0.36, dorsalAngle - 0.065]
 const skinCut = [2.77, 5.95], fleshCut = [2.59, 5.76], membraneCut = [2.49, 5.70]
 const whole = [0, TAU]
 
@@ -500,70 +506,6 @@ function dateProfile(h, a) {
   const r = rad * taper * (1 + (0.47 * folds + 0.70 * endFolds - 0.054 * peelCreases(h, a)) * rad)
   return [0.034 * h + 0.021 * (1 - h * h) + 0.469 * r * Math.cos(a), 0.804 * h,
     0.015 * h * h + 0.401 * r * Math.sin(a)]
-}
-
-function seedProfile(h, a) {
-  const rad = Math.sqrt(Math.max(0, 1 - h * h)) ** 0.84
-  const taper = 1.02 - 0.12 * h * h - 0.045 * h
-  const angle = Math.atan2(Math.sin(a - grooveAngle), Math.cos(a - grooveAngle))
-  const furrow = Math.exp(-((angle - 0.051 * Math.sin(3.2 * h)) ** 2) / (0.027 + 0.011 * rad)) *
-    rad ** 0.88
-  const r = rad * taper * (1 - 0.35 * furrow + 0.009 * Math.sin(8 * a + 2.5 * h) * rad)
-  return [0.010 * h + 0.205 * r * Math.cos(a), -0.012 + 0.587 * h, 0.165 * r * Math.sin(a)]
-}
-
-function kernelShade(h, a) {
-  const delta = Math.atan2(Math.sin(a - grooveAngle), Math.cos(a - grooveAngle))
-  const furrow = Math.exp(-(delta ** 2) / 0.038) * (1 - h * h)
-  const fibers = 0.031 * Math.sin(36 * a + 7 * h) + 0.021 * Math.cos(19 * a - 2.6 * h)
-  const lip = Math.exp(-((Math.abs(delta) - 0.25) ** 2) / 0.012) * (1 - h * h)
-  return tint(rgb(0x966342), 1.025 + fibers + 0.042 * h - 0.51 * furrow + 0.10 * lip)
-}
-
-function coatInterior(h, a) {
-  return scale(seedProfile(h, a), 0.949)
-}
-
-function drawKernel(g, coat, split, separateGroove = false) {
-  sectionLayer(coat, coatInterior, seedProfile, (h, a, inside) => inside ? rgb(0xcc9f76) : kernelShade(h, a),
-    () => rgb(0xaa7c55), ...(split ? seedCut : whole), 58, 29, 2)
-  const cavity = (h, a) => scale(seedProfile(h, a), 0.002)
-  const fill = (h, a) => scale(coatInterior(h, a), 0.9993)
-  // A fine-grained, dense albumen fills the seed. The embryo sits radially near
-  // the dorsal pore, opposite the longitudinal furrow. FAO, chapter 1, fig. 9.
-  sectionLayer(g.endosperm, cavity, fill, (h, a) =>
-    tint(rgb(0xded0a9), 0.97 + 0.025 * Math.sin(8 * a - 3 * h)),
-    (p, h, a, band) => tint(rgb(0xe4d7b5), 0.972 + 0.039 * band +
-      0.028 * Math.sin(62 * p[1] - 29 * p[2]) * Math.cos(49 * p[0] + 17 * h)),
-    ...(split ? seedCut : whole), 47, 27, 7)
-  const skinPoint = seedProfile(0.022, dorsalAngle)
-  const direction = unit([skinPoint[0], 0, skinPoint[2]]), flat = unit(cross(direction, UP))
-  const nearPore = offset(skinPoint, direction, -0.009)
-  const innerTip = offset(nearPore, direction, -0.074)
-  // Only the modest brown cap of the enclosed embryo and its cream axis occupy
-  // this blind pocket; there are no seed-shaped bodies inside the endosperm.
-  const center = mix(nearPore, innerTip, 0.52)
-  ellipsoid(g.embryo, center, [0.0225, 0.028, 0.046], rgb(0xb69760), 18, 11, [flat, UP, direction])
-  ellipsoid(g.embryo, mix(nearPore, innerTip, 0.65), [0.0205, 0.022, 0.031], rgb(0xc5ac77),
-    16, 10, [flat, UP, direction])
-  if (!separateGroove) return
-  // Match the depressed ventral surface exactly. A separate flush strip makes
-  // the fold selectable without putting a raised cord onto the seed.
-  let previous
-  for (let j = 0; j <= 29; j++) {
-    const h = -0.88 + 1.76 * j / 29
-    const shift = 0.051 * Math.sin(3.2 * h), width = 0.13 * (1 - 0.55 * h * h), row = []
-    for (let k = 0; k < 7; k++) {
-      const angle = grooveAngle + shift + width * (k - 3) / 3
-      const q = seedProfile(h, angle)
-      // Sub-millimetric offset avoids coincident triangles in the groove.
-      q[0] += 0.0015 * Math.cos(angle); q[2] += 0.0015 * Math.sin(angle)
-      row.push(g.groove.vertex(q, tint(kernelShade(h, angle), 0.95)))
-    }
-    if (previous) for (let k = 0; k < row.length - 1; k++)
-      g.groove.quad(previous[k], row[k], row[k + 1], previous[k + 1])
-    previous = row
-  }
 }
 
 function dateFruit(stage) {
@@ -614,7 +556,8 @@ function dateFruit(stage) {
   return g
 }
 
-function seed() {
+function seed(_stage, view = 'section') {
+  if (view !== 'section') return exteriorPalmSeed(view)
   const g = parts('seed-coat', 'groove', 'endosperm', 'embryo')
   drawKernel(g, g['seed-coat'], true, true)
   return g
@@ -625,7 +568,11 @@ const scenes = {
   fruit: dateFruit, seed,
 }
 
-export function buildPalmScene(sceneId, fruitStage = 3) {
+export function buildPalmScene(sceneId, fruitStage = 3, view) {
   if (!Object.prototype.hasOwnProperty.call(scenes, sceneId)) throw new RangeError('Unknown date palm anatomy scene: ' + String(sceneId))
-  return Object.values(scenes[sceneId](fruitStage)).map(part => part.finish())
+  if (sceneId === 'fruit' && view === 'membrane') {
+    const study = palmMembraneStudy()
+    return [study['date-seed'].finish(), { ...study.membrane.finish(), opacity: .62 }]
+  }
+  return Object.values(scenes[sceneId](fruitStage, view)).map(part => part.finish())
 }

@@ -167,7 +167,20 @@ function hardware(canvas) {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.buffers[3])
       gl.uniform3fv(uniforms.shift, offset(p))
       gl.uniform1f(uniforms.active, p.emphasis)
-      gl.drawElements(gl.TRIANGLES, p.indices.length, gl.UNSIGNED_SHORT, 0)
+      if (p.opacity < 1) {
+        // The thin sheet follows its opaque seed. Only its nearest fold
+        // should contribute, even where several triangles lie over the seed.
+        gl.colorMask(false, false, false, false)
+        gl.drawElements(gl.TRIANGLES, p.indices.length, gl.UNSIGNED_SHORT, 0)
+        gl.colorMask(true, true, true, true)
+        gl.depthFunc(gl.EQUAL)
+        gl.enable(gl.BLEND)
+        gl.blendColor(0, 0, 0, p.opacity)
+        gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
+        gl.drawElements(gl.TRIANGLES, p.indices.length, gl.UNSIGNED_SHORT, 0)
+        gl.disable(gl.BLEND)
+        gl.depthFunc(gl.LESS)
+      } else gl.drawElements(gl.TRIANGLES, p.indices.length, gl.UNSIGNED_SHORT, 0)
     }
   }
   return {
@@ -401,7 +414,8 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     // Central voids, thin branches and enclosed fruit layers can all put a
     // bounding-box centre in empty air or on another organ.
     if (dirty) project(visible(), c)
-    if (!vertical && !fruitAnchor[id] && pick(...center) === id) return center
+    const fineMark = id === 'date-thread' || id === 'dorsal-pit' || id === 'groove' || id === 'cotyledonary-petiole'
+    if (!vertical && !fineMark && !fruitAnchor[id] && pick(...center) === id) return center
     const pts = part.projected
     if (fruitAnchor[id]) {
       const { left, right, top, bottom } = part.screen
@@ -417,7 +431,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
       return [(pts[a]+pts[b]+pts[c])/3, (pts[a+1]+pts[b+1]+pts[c+1])/3]
     }
     const widest = facePoint(part.faces[part.largestFace])
-    if (vertical) {
+    if (vertical || fineMark) {
       const { left, right, top, bottom } = part.screen
       const candidates = [center, widest]
       if (id === 'roots') {
@@ -426,10 +440,25 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
         for (const v of [.08, .16, .24])
           for (const u of [.5, .43, .57]) candidates.push([left + u * (right-left), top + v * (bottom-top)])
       }
+      if (fineMark) {
+        // Threads and the small annular pore on a germinating seed have a
+        // hollow or obscured centre. Try surfaces along their actual path.
+        const step = Math.max(1, Math.floor(part.faces.length / 48))
+        const middle = Math.floor(part.faces.length / 2)
+        for (let i=0; i<part.faces.length; i+=step) candidates.push(facePoint(part.faces[(middle+i)%part.faces.length]))
+      }
       for (const point of candidates) {
         const x = Math.round(point[0]), y = Math.round(point[1])
         if ([[0,0], [-1,-1], [1,1], [-1,1], [1,-1]].every(([dx,dy]) => pick(x+dx, y+dy) === id))
           return [x,y]
+      }
+      if (fineMark) {
+        // Some small displays give the cord one or two pixels across.
+        // Prefer a real integer pixel that also survives touch truncation.
+        for (const point of candidates) {
+          const x = Math.round(point[0]), y = Math.round(point[1])
+          if (pick(x,y) === id && pick(x-.65,y-.65) === id) return [x,y]
+        }
       }
       if (pick(...center) === id) return center
     }

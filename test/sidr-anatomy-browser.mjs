@@ -103,10 +103,10 @@ async function inReader(run, touch = false, viewport = touch ? { width: 390, hei
 
 // Read the composited canvas crop, so this also covers WebGL implementations that clear their drawing buffers.
 // Downsampled luminance allows every engine to use its native antialiasing without platform golden images.
-async function pixels(surface) {
+async function pixels(surface, standalone = false) {
   const png = await surface.screenshot({
     scale: 'css', animations: 'disabled',
-    style: '[data-sidr-card], [data-glow], .sidr-caption, .sidr-viewport :not(canvas) { visibility: hidden !important }' +
+    style: standalone ? undefined : '[data-sidr-card], [data-glow], .sidr-caption, .sidr-viewport :not(canvas) { visibility: hidden !important }' +
       '.sidr-viewport canvas { visibility: visible !important }',
   })
   return surface.evaluate(async (_surface, encoded) => {
@@ -210,7 +210,7 @@ async function expectName(reader, organ) {
   await expect(button('definition')).toHaveAttribute('aria-expanded', 'false')
   await expect(button('definition')).toHaveAccessibleName(/تعريف|شرح/)
   await expect(card.locator('[data-definition-body]')).toBeHidden()
-  for (const selector of ['[data-part-text]', '[data-part-term]', '[data-sidr-source]', '[data-translation]', '[data-act="translate"]']) {
+  for (const selector of ['[data-part-text]', '[data-part-term]', '[data-sidr-source]', '[data-translation]', '[data-act="translate"]', '[data-act="quran"]']) {
     await expect(card.locator(selector)).toBeHidden()
   }
   const target = await button('definition').boundingBox()
@@ -241,9 +241,8 @@ async function expectAnchored(reader) {
   assert.ok(box.x >= -1 && box.x + box.width <= viewport.width + 1, 'The card must fit the viewport horizontally')
 }
 
-async function inspectRenderedPart(reader, slug, id, touch) {
+async function inspectRenderedPart(reader, slug, id, touch, organ = examples[slug].scenes.tree.parts.find(p => p.id === id)) {
   const { page, stage, card, glow, part, button } = reader
-  const organ = examples[slug].scenes.tree.parts.find(p => p.id === id)
   await (touch ? part(id).tap() : part(id).click())
   await expectName(reader, organ)
   await expectAnchored(reader)
@@ -807,5 +806,308 @@ test('the single share link opens the three plants immediately without choosing 
     await expect(button('fruit')).toHaveAccessibleName('افتح ثمرة التمر')
     await plants.selectOption('khuzama')
     await expect(button('fruit')).toHaveAccessibleName('افتح ثمرة الخزامى')
+  })
+})
+
+const witnessAsset = url => /quran|witness/i.test(url)
+const seedFaces = {
+  section: ['endosperm', 'embryo'],
+  ventral: ['groove', 'date-thread'],
+  dorsal: ['dorsal-pit'],
+  germination: ['cotyledonary-petiole'],
+}
+
+function normalArabic(value) {
+  return value.normalize('NFD').replace(/[\u0640\p{M}]/gu, '').replace(/ٱ/g, 'ا').trim()
+}
+
+async function openPartWitness(reader, id, touch = false) {
+  const { part, card, button, dialog } = reader
+  const chip = part(id)
+  const activate = locator => touch ? locator.tap() : locator.click()
+  await activate(chip)
+  const organ = { id, name: (await chip.innerText()).trim() }
+  await expectName(reader, organ)
+  await activate(button('definition'))
+  await expect(card.locator('[data-part-text]')).toBeVisible()
+  const toggle = button('quran')
+  await expect(toggle).toBeVisible()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await activate(toggle)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const panel = dialog.locator('[data-palm-quran]')
+  await expect(panel).toBeVisible()
+  return panel
+}
+
+test('Quranic witnesses do not load on ordinary maps or appear in unrelated botanical definitions', async () => {
+  await inReader(async reader => {
+    const { assets, go, dialog, card, scenes, plants, part, button } = reader
+    for (const profile of Object.values(examples)) {
+      await go(profile.uuid)
+      await expect(dialog).toHaveCount(0)
+      assert.ok(!assets.some(witnessAsset), 'The map should not fetch Quranic illustrations or content')
+    }
+    await go(sidr, true)
+    const panel = dialog.locator('[data-palm-quran]')
+    for (const [slug, scene, id] of [['sidr', 'fruit', 'seeds'], ['khuzama', 'seed', 'cotyledons'], ['palm', 'root', 'laterals']]) {
+      await plants.selectOption(slug)
+      await scenes.selectOption(scene)
+      const chip = part(id)
+      await chip.click()
+      await expectName(reader, { id, name: (await chip.innerText()).trim() })
+      await button('definition').click()
+      await expect(card.locator('[data-part-text]')).toBeVisible()
+      await expect(button('quran')).toBeHidden()
+      await expect(panel).toBeHidden()
+    }
+  })
+})
+
+test('date-seed faces change the physical geometry and keep the groove, filament, pit and emerging cotyledon distinct', async () => {
+  await inReader(async reader => {
+    const { go, dialog, scenes, canvas, part, card, button } = reader
+    await go(palm, true)
+    await scenes.selectOption('seed')
+    const views = dialog.locator('button[data-seed-view]')
+    await expect(views.first()).toBeVisible()
+    const all = await views.evaluateAll(buttons => buttons.map(b => b.dataset.seedView))
+    assert.deepEqual([...all].sort(), Object.keys(seedFaces).sort())
+    let previous
+    for (const [face, ids] of Object.entries(seedFaces)) {
+      const selectFace = dialog.locator('button[data-seed-view="' + face + '"]')
+      await selectFace.click()
+      await expect(selectFace).toHaveAttribute('aria-pressed', 'true')
+      await expect(scenes).toHaveValue('seed')
+      await expect(card).toBeHidden()
+      if (previous) await visiblyChanged(canvas, previous, 'Date seed face ' + face)
+      for (const id of ids) await expect(part(id)).toBeVisible()
+      if (face !== 'ventral') await expect(part('date-thread')).toBeHidden()
+      if (face === 'ventral' || face === 'section') await expect(part('dorsal-pit')).toBeHidden()
+      const focusId = ids[ids.length - 1], name = (await part(focusId).innerText()).trim()
+      await inspectRenderedPart(reader, 'palm', focusId, false, { id: focusId, name })
+      previous = await pixels(canvas)
+    }
+    await button('assemble').click()
+    await expect(views.first()).toBeHidden()
+  })
+})
+
+// Stable chapter/verse pairs and short distinctive strings avoid deriving each
+// expectation from the same content file that populated the UI.
+const witnessVerses = {
+  trunk: [[19, 23, 'جذع النخلة'], [20, 71, 'جذوع النخل']],
+  base: [[54, 20, 'أعجاز نخل منقعر'], [69, 7, 'أعجاز نخل خاوية']],
+  spadix: [[50, 10, 'طلع نضيد'], [26, 148, 'طلعها هضيم']],
+  spathe: [[55, 11, 'ذات الأكمام'], [41, 47, 'ثمرات من أكمامها']],
+  bunch: [[6, 99, 'قنوان دانية']],
+  stalk: [[36, 39, 'كالعرجون القديم']],
+  rutab: [[19, 25, 'رطبا جنيا']],
+  qitmir: [[35, 13, 'من قطمير']],
+  thread: [[4, 49, 'فتيلا'], [4, 77, 'فتيلا'], [17, 71, 'فتيلا']],
+  pit: [[4, 53, 'نقيرا'], [4, 124, 'نقيرا']],
+  nawa: [[6, 95, 'فالق الحب والنوى']],
+}
+
+async function expectDrawnWitness(panel) {
+  const canvas = panel.locator('[data-witness-canvas]')
+  await expect(canvas).toBeVisible()
+  await expect(canvas).toHaveAccessibleName(/.{10,}/u)
+  const box = await canvas.boundingBox()
+  assert.ok(box.width >= 150 && box.height >= 84, 'The witness should have room for a recognizable illustration')
+  await expect.poll(async () => {
+    const sample = await pixels(canvas, true)
+    const sorted = [...sample].sort((a, b) => a - b)
+    return sorted[Math.floor(sorted.length * .99)] - sorted[Math.floor(sorted.length * .03)]
+  }, { message: 'The witness illustration has no visible drawing' }).toBeGreaterThan(24)
+  return canvas
+}
+
+async function expectScientificWitness(panel, key) {
+  await expect(panel).toHaveAttribute('data-current-witness', key)
+  await expect(panel.locator('[data-witness-verses] blockquote')).toHaveCount(witnessVerses[key].length)
+  const copy = await panel.innerText()
+  assert.equal(copy, copy.normalize('NFC'), 'Witness text must use normalized Arabic')
+  const normalized = normalArabic(copy)
+  for (const [, , words] of witnessVerses[key]) {
+    assert.ok(normalized.includes(normalArabic(words)), key + ' should display the quoted phrase ' + words)
+  }
+  const verses = panel.locator('a[data-verse-link]')
+  const references = witnessVerses[key]
+  await expect(verses).toHaveCount(references.length)
+  const urls = await verses.evaluateAll(links => links.map(a => a.href))
+  const actual = urls.map(href => {
+    const url = new URL(href)
+    assert.equal(url.origin, 'https://quran.ksu.edu.sa')
+    const match = url.pathname.match(/\/sura(\d+)-aya(\d+)\.html$/)
+    assert.ok(match, 'Expected a direct chapter and verse in ' + href)
+    return [Number(match[1]), Number(match[2])]
+  })
+  assert.deepEqual(actual.sort(), references.map(([chapter, aya]) => [chapter, aya]).sort(), key + ' should link each verse to its exact location')
+  const disclosure = panel.locator('[data-interpretations] summary')
+  await disclosure.click()
+  const tafsir = panel.locator('a[data-tafsir]')
+  await expect(tafsir).toHaveCount(2)
+  await expect(tafsir.first()).toBeVisible()
+  await expect(tafsir.last()).toBeVisible()
+  const commentators = await tafsir.evaluateAll(links => links.map(a => ({ name: a.innerText.trim(), url: a.href })))
+  assert.equal(new Set(commentators.map(c => c.url)).size, 2)
+  assert.equal(new Set(commentators.map(c => c.name)).size, 2)
+  for (const { name, url } of commentators) {
+    assert.match(name, /[ء-ي]{3}/u)
+    assert.equal(new URL(url).origin, 'https://quran.ksu.edu.sa')
+    assert.ok(references.some(([chapter, aya]) => new URL(url).pathname.endsWith('/sura' + chapter + '-aya' + aya + '.html')),
+      'The commentary should concern one of the displayed verses in ' + key)
+  }
+  await disclosure.click()
+  const directions = {
+    qitmir: ['الغشاء', 'سطح النواة'],
+    thread: ['بطن النواة', 'الخيط'],
+    pit: ['ظهر النواة', 'نقرة'],
+    nawa: ['الإنبات', 'عنق الفلقة'],
+  }
+  const caption = normalArabic(await panel.locator('figcaption').innerText())
+  for (const direction of directions[key] || []) {
+    assert.ok(caption.includes(normalArabic(direction)), key + ' should identify the illustrated structure in its caption')
+  }
+  const scientific = panel.locator('a[data-visual-reference]')
+  await expect(scientific).toBeVisible()
+  await expect(scientific).toHaveAttribute('href', /^https:\/\//)
+  return expectDrawnWitness(panel)
+}
+
+test('palm witnesses show the cited Quranic passage, its commentaries and a drawing without backtracking', async () => {
+  await inReader(async reader => {
+    const { page, context, go, plants, scenes, button } = reader
+    await go(palm, true)
+    const panel = await openPartWitness(reader, 'trunk')
+    const choose = panel.locator('select[data-witness-select]')
+    const options = await choose.locator('option').evaluateAll(all => all.map(o => o.value))
+    assert.deepEqual([...options].sort(), Object.keys(witnessVerses).sort())
+    await expect(panel.locator('[data-witness="trunk"]')).toBeVisible()
+    await expect(panel.locator('[data-witness="base"]')).toBeVisible()
+    await panel.locator('[data-witness="base"]').click()
+    await expect(choose).toHaveValue('base')
+    const distinctSeeds = new Map()
+    for (const key of Object.keys(witnessVerses)) {
+      await choose.selectOption(key)
+      await expect(choose).toHaveValue(key)
+      await expect(plants).toHaveValue('palm')
+      const canvas = await expectScientificWitness(panel, key)
+      if (['qitmir', 'thread', 'pit', 'nawa'].includes(key)) distinctSeeds.set(key, await pixels(canvas, true))
+    }
+    for (const [a, b] of [['thread', 'pit'], ['qitmir', 'thread'], ['qitmir', 'nawa']]) {
+      assert.ok(changed(distinctSeeds.get(a), distinctSeeds.get(b)) > 32, a + ' and ' + b + ' must show different structures')
+    }
+    await choose.selectOption('qitmir')
+    const link = panel.locator('a[data-verse-link]').first()
+    const expected = new URL(await link.getAttribute('href')), requestURL = new URL(expected)
+    requestURL.hash = ''
+    await context.route(requestURL.href, route => route.fulfill({contentType: 'text/html', body: '<title>فاطر ١٣</title>'}))
+    const [verse] = await Promise.all([page.waitForEvent('popup'), link.click()])
+    await expect(verse).toHaveURL(expected.href)
+    await verse.close()
+    await button('quran').click()
+    await expect(panel).toBeHidden()
+    await expect(scenes).toHaveValue('tree')
+  })
+})
+
+test('phases reveal the spathe, the aging stalk and the three date-ripening states as distinct illustrations', async () => {
+  await inReader(async reader => {
+    const { go, page, plants, scenes } = reader
+    await go(palm, true)
+    const panel = await openPartWitness(reader, 'bunches')
+    const choose = panel.locator('select[data-witness-select]')
+    for (const [key, phases] of [['spathe', ['closed', 'open']], ['stalk', ['fresh', 'old']], ['rutab', ['bisr', 'rutab', 'tamr']]]) {
+      await choose.selectOption(key)
+      const switches = panel.locator('button[data-witness-phase]')
+      assert.deepEqual((await switches.evaluateAll(els => els.map(el => el.dataset.witnessPhase))).sort(), [...phases].sort())
+      const images = []
+      for (const phase of phases) {
+        const option = panel.locator('[data-witness-phase="' + phase + '"]')
+        await option.click()
+        await expect(option).toHaveAttribute('aria-pressed', 'true')
+        const canvas = await expectScientificWitness(panel, key)
+        const current = await pixels(canvas, true)
+        for (const image of images) assert.ok(changed(image, current) > 32, key + ' has identical illustrations across phases')
+        images.push(current)
+      }
+    }
+    await panel.locator('[data-witness-canvas]').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: join(evidenceDir, 'date-ripening-witness-expanded.png'), scale: 'css' })
+    await plants.selectOption('khuzama')
+    await expect(panel).toBeHidden()
+    await expect(reader.button('quran')).toBeHidden()
+    await expect(scenes).toHaveValue('tree')
+  })
+})
+
+for (const width of [320, 390]) {
+  test('the small date-seed structures open their own witness by touch at ' + width + 'px', async () => {
+    await inReader(async reader => {
+      const { go, page, dialog, scenes, part, button, card } = reader
+      await go(palm, true)
+      for (const [scene, face, id, key] of [
+        ['fruit', null, 'membrane', 'qitmir'],
+        ['seed', 'ventral', 'date-thread', 'thread'],
+        ['seed', 'dorsal', 'dorsal-pit', 'pit'],
+      ]) {
+        await scenes.selectOption(scene)
+        if (face) await dialog.locator('button[data-seed-view="' + face + '"]').tap()
+        const name = (await part(id).innerText()).trim()
+        await inspectRenderedPart(reader, 'palm', id, true, { id, name })
+        await button('definition').tap()
+        await expect(card.locator('[data-part-title]')).toHaveText(name)
+        await button('quran').tap()
+        const panel = dialog.locator('[data-palm-quran]')
+        await expect(panel).toBeVisible()
+        await expect(panel.locator('select[data-witness-select]')).toHaveValue(key)
+        await expectScientificWitness(panel, key)
+        await expect(panel.locator('[data-witness-word]')).toBeVisible()
+        await expect(panel.locator('[data-witness="' + (key === 'pit' ? 'thread' : 'pit') + '"]')).toBeHidden()
+        assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'No sideways scrolling on a narrow phone')
+        const illustration = panel.locator('[data-witness-canvas]')
+        await illustration.scrollIntoViewIfNeeded()
+        await expect(illustration).toBeInViewport()
+        const bounds = await illustration.boundingBox()
+        assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1)
+        if (key === 'pit') await page.screenshot({ path: join(evidenceDir, 'date-pit-' + width + '-expanded.png'), scale: 'css' })
+        await panel.locator('[data-act="close-quran"]').tap()
+        await expect(panel).toBeHidden()
+      }
+    }, true, { width, height: width === 320 ? 568 : 844 })
+  })
+}
+
+test('the date witness is keyboard operable and renders through the canvas fallback', async () => {
+  await inReader(async reader => {
+    const { context, go, part, page, button, dialog } = reader
+    await context.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        return type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl' ? null : original.call(this, type, ...args)
+      }
+    })
+    await go(palm, true)
+    await part('fruits').focus()
+    await page.keyboard.press('Space')
+    await expect(button('definition')).toBeFocused()
+    await expect(button('quran')).toBeHidden()
+    await page.keyboard.press('Enter')
+    await button('quran').focus()
+    await page.keyboard.press('Space')
+    const panel = dialog.locator('[data-palm-quran]')
+    await expect(panel).toBeVisible()
+    await expectScientificWitness(panel, 'rutab')
+    const ripening = panel.locator('[data-witness-phase="tamr"]')
+    await ripening.focus()
+    await page.keyboard.press('Enter')
+    await expect(ripening).toHaveAttribute('aria-pressed', 'true')
+    await expectDrawnWitness(panel)
+    await panel.locator('[data-act="close-quran"]').focus()
+    await page.keyboard.press('Enter')
+    await expect(panel).toBeHidden()
+    await expect(button('definition')).toHaveAttribute('aria-expanded', 'true')
   })
 })

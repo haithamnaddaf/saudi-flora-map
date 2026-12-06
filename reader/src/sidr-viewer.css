@@ -88,6 +88,7 @@
 .sidr-parts,
 .sidr-fruit-actions,
 .sidr-part-actions,
+.sidr-seed-views,
 .sidr-languages {
   display: flex;
   align-items: center;
@@ -133,6 +134,7 @@
     sans-serif;
 }
 .sidr-dialog button.sidr-primary,
+.sidr-seed-views button[aria-pressed='true'],
 .sidr-parts button[aria-pressed='true'] {
   color: var(--uds-color-white);
   background: var(--uds-color-primary-800);

@@ -55,6 +55,14 @@ export const palmSources = {
     label: 'جامعة الملك سعود · تركيب البذرة ونموّ البادرة',
     url: 'https://faculty.ksu.edu.sa/sites/default/files/102_mml_5_mdl_0.pdf#page=22',
   },
+  saudiSeedLabels: {
+    label: 'أوقاف صالح الراجحي · صورة القطمير والفتيل والنقير، ص ٥٧',
+    url: 'https://mcs.org.sa/ViewFile.aspx?fm=المنتجات+الثانوية+للنخيل+انواعها+وأهميتها+الإقتصادية&fn=99#page=57',
+  },
+  kaustGermination: {
+    label: 'جامعة الملك عبدالله للعلوم والتقنية · إنبات نخيل التمر، الشكل ١',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6713301/#fig1',
+  },
 }
 
 const calyx = {

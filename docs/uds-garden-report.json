@@ -11,6 +11,10 @@
     "/tmp/trio-uds-rendered/palm-definition.html",
     "/tmp/trio-uds-rendered/palm-disassembled.html",
     "/tmp/trio-uds-rendered/palm-name.html",
+    "/tmp/trio-uds-rendered/palm-witness-pit.html",
+    "/tmp/trio-uds-rendered/palm-witness-qitmir.html",
+    "/tmp/trio-uds-rendered/palm-witness-rutab.html",
+    "/tmp/trio-uds-rendered/palm-witness-thread.html",
     "/tmp/trio-uds-rendered/sidr-assembled.html",
     "/tmp/trio-uds-rendered/sidr-definition.html",
     "/tmp/trio-uds-rendered/sidr-disassembled.html",
@@ -270,15 +274,15 @@
     }
   ],
   "verification_notes": {
-    "scope": "The 12 HTML snapshots capture rendered anatomy dialogs for three species in their assembled, vertically separated, name-only and expanded-definition states. They use the real reader document language, direction and viewport metadata. Inactive and hidden elements are omitted from those static snapshots. Runtime checks used the full live reader, including its shadow DOM.",
+    "scope": "The 16 HTML snapshots capture the three species in assembled, vertically separated, name-only and expanded-definition states, plus four open date-palm verse panels (rutab, qitmir, thread and pit). They use the real reader document language, direction and viewport metadata. Inactive and hidden elements are omitted from the static snapshots. Runtime checks used the full live reader, including its shadow DOM.",
     "stylesheets": {
       "viewer-source.css": {
-        "description": "The authored reader/src/sidr-viewer.css.",
+        "description": "The authored reader/src/sidr-viewer.css and reader/src/palm-quran-panel.css, as applied together in the anatomy dialog.",
         "warnings": 0,
         "failures": 0
       },
       "viewer.css": {
-        "description": "The compressed stylesheet extracted from the running reader. Its UDS-COLOR-012 notices are preserved in findings.",
+        "description": "The compressed stylesheets extracted from the live date-palm verse panel and its parent dialog. Its UDS-COLOR-012 notices are preserved in findings.",
         "warnings": 7,
         "failures": 0,
         "review": [
@@ -353,6 +357,74 @@
         "label-content-name-mismatch": "The close control and map icon buttons have Arabic accessible names; the checker cannot match a glyph to words."
       },
       "interaction": "All six viewport runs verified the organ and disclosure remaining in view together, 44 by 44 CSS pixel minimum visible controls, document RTL, keyboard access, 2px visible stage focus, disclosure and Escape, no reachable background controls during forward/back tabbing, restoration of focus on close, and absence of horizontal overflow."
+    },
+    "palm_witness_runtime": {
+      "axe_core": "4.14.1",
+      "witnesses": [
+        "rutab",
+        "qitmir",
+        "thread",
+        "pit"
+      ],
+      "browsers": [
+        {
+          "browser": "Chromium 159.0.8154.6",
+          "viewports_px": [
+            [
+              320,
+              568
+            ],
+            [
+              390,
+              844
+            ],
+            [
+              844,
+              390
+            ],
+            [
+              1366,
+              900
+            ]
+          ],
+          "cases": 16
+        },
+        {
+          "browser": "WebKit 27.2",
+          "viewports_px": [
+            [
+              390,
+              844
+            ],
+            [
+              1366,
+              900
+            ]
+          ],
+          "cases": 8
+        },
+        {
+          "browser": "Firefox 159.0",
+          "viewports_px": [
+            [
+              390,
+              844
+            ],
+            [
+              1366,
+              900
+            ]
+          ],
+          "cases": 8
+        }
+      ],
+      "checks": 32,
+      "axe_scope": "The visible palm-witness section in the running reader.",
+      "axe_violations": 0,
+      "axe_incomplete": 0,
+      "interaction": "Verified the on-demand panel, related terms, selection from all 11 words, disclosure of commentaries, verse and reference links, Arabic RTL, 44 by 44 CSS pixel minimum visible controls, and absence of horizontal overflow. Focus entered the panel heading; Escape and the return button restored focus to the trigger and retained the open botanical definition. A visible 2px focus outline is inherited from the parent anatomy dialog.",
+      "responsive": "On the 320 by 568 viewport the initial passage and full-verse link preceded the illustration, while desktop showed the passage to the right of the illustration.",
+      "automation_limit": "The optional Playwright accessibility snapshot command closed the automated Firefox desktop tab in two isolated trials. The normal keyboard and reading flow completed in Firefox. Accessibility snapshots also completed in Chromium and WebKit."
     },
     "manual_check_remaining": "Spoken output and touch interaction on physical devices with Arabic screen readers (VoiceOver and TalkBack)."
   }

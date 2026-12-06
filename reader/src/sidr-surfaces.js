@@ -211,7 +211,32 @@ function shadeRaster(part, light) {
 // Barycentric depth and colour interpolation preserve curved surfaces and the
 // open seed chambers on browsers lacking WebGL. Reuse buffers between events.
 export function createSidrRaster() {
-  let frame, depth
+  let frame, depth, backing
+  function saveBehind(part, w, h, sx, sy) {
+    const left = Math.max(0, Math.floor(part.screen.left*sx)), right = Math.min(w, Math.ceil(part.screen.right*sx))
+    const top = Math.max(0, Math.floor(part.screen.top*sy)), bottom = Math.min(h, Math.ceil(part.screen.bottom*sy))
+    if (left >= right || top >= bottom) return null
+    const rowSize = (right-left)*4, length = rowSize*(bottom-top)
+    if (!backing || backing.length < length) backing = new Uint8ClampedArray(length)
+    for (let y=top; y<bottom; y++) {
+      const start = (y*w+left)*4
+      backing.set(frame.data.subarray(start,start+rowSize), (y-top)*rowSize)
+    }
+    return { left, right, top, bottom }
+  }
+  function compositeSheet(box, w, opacity) {
+    const pixels = frame.data
+    let saved = 0
+    for (let y=box.top; y<box.bottom; y++) {
+      let at = (y*w+box.left)*4
+      for (let x=box.left; x<box.right; x++, at+=4, saved+=4) {
+        if (pixels[at+3] !== 255) continue
+        const behind = (1-opacity)*backing[saved+3]/255, alpha = opacity + behind
+        for (let c=0; c<3; c++) pixels[at+c] = (opacity*pixels[at+c] + behind*backing[saved+c])/alpha
+        pixels[at+3] = alpha*255
+      }
+    }
+  }
   function paint(ctx, width, height, parts, camera) {
     const w = ctx.canvas.width,
       h = ctx.canvas.height
@@ -226,6 +251,9 @@ export function createSidrRaster() {
       sx = w / width,
       sy = h / height
     for (const p of parts) {
+      // Keep just the sheet's footprint. Opaque scenes use the original
+      // single framebuffer and depth pass, with no backing allocation.
+      const sheet = p.opacity < 1 ? saveBehind(p,w,h,sx,sy) : null
       const points = p.projected,
         { color, uv, weights } = shadeRaster(p, half)
       const leafUV = p.uv,
@@ -319,6 +347,7 @@ export function createSidrRaster() {
           }
         }
       }
+      if (sheet) compositeSheet(sheet,w,p.opacity)
     }
     ctx.putImageData(frame, 0, 0)
   }
