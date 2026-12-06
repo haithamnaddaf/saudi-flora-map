@@ -103,6 +103,10 @@
 .sidr-name {
   min-inline-size: 0;
 }
+.sidr-dialog .sidr-study-note {
+  margin-block-end: var(--uds-space-md);
+  color: var(--uds-color-neutral-800);
+}
 .sidr-heading h2 {
   color: var(--uds-color-primary-950);
   font-size: var(--uds-display-sm-size);
@@ -605,6 +609,12 @@
 .sidr-viewport[data-mode='model'] .garden-contact {
   visibility: hidden;
 }
+.sidr-viewport[data-scene='qitmir'] {
+  background: var(--uds-color-neutral-100);
+}
+.sidr-viewport[data-scene='qitmir'] .sidr-landscape {
+  visibility: hidden;
+}
 .sidr-landscape [data-plant='sidr'], .sidr-landscape [data-shadow-for='sidr'] {
   --plant-x: 27%;
   --plant-width: 49%;
@@ -684,6 +694,10 @@
     grid-column: 1 / -1;
     justify-self: start;
     margin-inline-start: 0;
+  }
+  .sidr-actions [data-act='qitmir']:not([hidden]) + [data-act='expand'] {
+    grid-column: auto;
+    justify-self: stretch;
   }
   .sidr-landscape [data-plant='sidr'], .sidr-landscape [data-shadow-for='sidr'] {
     --plant-x: 29%;

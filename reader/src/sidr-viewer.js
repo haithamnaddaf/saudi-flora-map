@@ -6,8 +6,8 @@ import { createSidrRenderer } from './sidr-renderer.js'
 import { palmSeedScene, palmSeedViews, palmWitnesses } from './palm-quran-map.js'
 
 let nextId = 0
-const homeAngles = { tree: 5, root: 4, stem: 23, twig: 6, leaf: 3, flower: 7, corolla: 7, fruit: 7, seed: 4 }
-export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onClose, initialPointer = null, overview = false }) {
+const homeAngles = { tree: 5, root: 4, stem: 23, twig: 6, leaf: 3, flower: 7, corolla: 7, fruit: 7, qitmir: 4, seed: 4 }
+export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onClose, initialPointer = null, overview = false, initialPart = null }) {
   const doc = trigger.ownerDocument
   const prefix = 'sidr-dissection-' + ++nextId
   const dialog = doc.createElement('dialog')
@@ -25,11 +25,13 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       <div class="sidr-actions">
         <label class="sidr-field"><span>النبات</span><select data-anatomy-plant></select></label>
         <label class="sidr-field"><span>المشهد</span><select data-sidr-scene></select></label>
+        <button type="button" data-act="qitmir" hidden>شاهد القطمير داخل التمرة</button>
         <button type="button" data-act="expand" aria-expanded="false" autofocus>ملء الصفحة</button>
         <button type="button" data-act="close" class="sidr-icon" aria-label="إغلاق تشريح السدر" title="إغلاق تشريح السدر">×</button>
       </div>
     </header>
     <section class="sidr-drawing" aria-label="استكشاف أجزاء النبات">
+      <p class="sidr-study-note" hidden>القطمير هو الغشاء الفاتح. رُفع طرفه في الرسم لتظهر النواة البنيّة تحته.</p>
       <div class="sidr-scene-frame">
         <div class="sidr-viewport" tabindex="0" role="group" aria-label="اختيار النبات واستكشاف أجزائه" aria-describedby="${prefix}-tip">
           <div class="sidr-landscape" role="group" aria-label="السدر الشوكي ونخيل التمر والخزامى البرّية في وادٍ سعودي"></div>
@@ -122,7 +124,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   const announce = (message) => {
     status.textContent = message
   }
-  function configureSpecies(next) {
+  function configureSpecies(next, firstScene = 'tree') {
     specimen = next
     profile = gardenProfiles[next.key]
     ;({ scenes, sources, fruit } = profile)
@@ -138,7 +140,7 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     action('fruit').textContent = fruit.shortcut
     sceneSelect.textContent = ''
     for (const [id, view] of Object.entries(scenes)) sceneSelect.add(new Option(view.name, id))
-    showScene('tree')
+    showScene(firstScene)
   }
   function lookup(id) {
     return scene().parts.find(p => p.id === id)
@@ -328,6 +330,8 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
   function navigation() {
     stage.dataset.mode = photoMode ? 'landscape' : 'model'
     stage.dataset.scene = sceneId
+    action('qitmir').hidden = specimen.key !== 'palm' || sceneId === 'qitmir'
+    get('.sidr-study-note').hidden = sceneId !== 'qitmir'
     seedViews.hidden = !palmSeed()
     if (palmSeed()) {
       stage.dataset.seedView = seedView
@@ -413,6 +417,10 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       parts.append(b)
     }
     updateChips()
+    if (id === 'qitmir') {
+      pin('membrane', null, false)
+      revealCard()
+    }
   }
   function pin(id, point = null, report = true) {
     const part = lookup(id)
@@ -504,6 +512,11 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
       return openWitness()
     }
     if (which === 'expand') return setExpanded(!expanded)
+    if (which === 'qitmir' && specimen.key === 'palm') {
+      showScene('qitmir')
+      action('definition').focus({ preventScroll: true })
+      return
+    }
     if (which === 'assemble' || which === 'explode') {
       const assemble = which === 'assemble'
       showScene('tree', assemble)
@@ -717,8 +730,10 @@ export function openPlantViewer({ plant, trigger, baseUrl, openLegacyModal, onCl
     })
     if (typeof dialog.showModal === 'function') dialog.showModal()
     else releaseLegacy = openLegacyModal(dialog, trigger, action('expand'), escape)
-    configureSpecies(specimen)
-    action('expand').focus({ preventScroll: true })
+    const firstScene = specimen.key === 'palm' && initialPart === 'qitmir' ? 'qitmir' : 'tree'
+    configureSpecies(specimen, firstScene)
+    if (firstScene === 'qitmir') armEntry()
+    action(firstScene === 'qitmir' ? 'definition' : 'expand').focus({ preventScroll: true })
   } catch (error) {
     cleanup()
     throw error

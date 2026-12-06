@@ -19,6 +19,6 @@ export const gardenProfiles = {
       referenceLabels: ['صورة ثمرة سدر مقطوعة', 'صورة ثمرة سدر مقطوعة', 'صورة النواة المفتوحة', 'صورة النواة المفتوحة'],
     },
   },
-  palm: { scenes: palmScenes, sources: palmSources, build: buildPalmScene, fruit: palmFruit, minStage: { membrane: 2, endosperm: 3 } },
+  palm: { scenes: palmScenes, sources: palmSources, build: buildPalmScene, fruit: palmFruit, minStage: { endosperm: 4 } },
   khuzama: { scenes: khuzamaScenes, sources: khuzamaSources, build: buildKhuzamaScene, fruit: khuzamaFruit },
 }

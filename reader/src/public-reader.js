@@ -165,7 +165,7 @@ export class SaudiFloraMap extends HTMLElement {
     this.viewer = null
   }
 
-  async openPlantView(requestAnatomy = false, overview = false) {
+  async openPlantView(requestAnatomy = false, overview = false, initialPart = null) {
     const view = plantViews.get(this.plant?.uuid)
     const anatomy = this.hasAnatomy && (requestAnatomy || !view)
     const trigger = this.$(anatomy && view ? '.anatomy-view-trigger' : '.plant-view-trigger')
@@ -185,7 +185,7 @@ export class SaudiFloraMap extends HTMLElement {
       controller = openPlantViewer({
         plant: { ...view, uuid: this.plant.uuid, name, scientificName }, trigger, openLegacyModal,
         baseUrl: new URL(plantViewDirectory, import.meta.url),
-        initialPointer: pointers.get(this.ownerDocument)?.last, overview,
+        initialPointer: pointers.get(this.ownerDocument)?.last, overview, initialPart,
         onClose: () => { if (this.viewer === controller) this.viewer = null },
       })
       this.viewer = controller

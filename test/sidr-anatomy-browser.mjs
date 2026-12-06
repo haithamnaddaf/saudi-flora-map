@@ -1056,10 +1056,52 @@ test('phases reveal the spathe, the aging stalk and the three date-ripening stat
   })
 })
 
+test('qitmir opens by name from the date palm and at its selected membrane from the shared link', async () => {
+  await inReader(async ({ page, dialog, scenes, canvas, button, part, card, go }) => {
+    await go(palm, true)
+    await expect(button('qitmir')).toBeInViewport()
+    await button('qitmir').click()
+    await expect(scenes).toHaveValue('qitmir')
+    await expect(card.locator('[data-part-title]')).toContainText('القطمير')
+    await expect(part('membrane')).toHaveAttribute('aria-pressed', 'true')
+    await button('fruit').click()
+    await button('peel').click()
+    await expect(button('peel')).toHaveAccessibleName(/اكشف القطمير/)
+    await button('peel').click()
+    await expect(part('membrane')).toHaveAttribute('aria-pressed', 'true')
+    await expect(button('peel')).toHaveAccessibleName(/ارفع القطمير/)
+    await button('definition').click()
+    await button('detail').click()
+    await expect(scenes).toHaveValue('qitmir')
+
+    await page.goto(origin + '/?uuid=' + palm + '&view=anatomy&part=qitmir')
+    await expect(scenes).toHaveValue('qitmir')
+    await expect(canvas).toBeVisible()
+    await expect(card.locator('[data-part-title]')).toBeInViewport()
+    await expect(button('definition')).toBeFocused()
+    await expect(dialog.locator('[data-palm-quran]')).toBeHidden()
+    await button('definition').press('Enter')
+    await button('quran').click()
+    await expect(dialog.locator('[data-witness-select]')).toHaveValue('qitmir')
+    await expect(dialog.locator('[data-verse-link]')).toHaveAttribute('href', /sura35-aya13\.html$/)
+
+    await page.goto(origin + '/?uuid=' + khuzama + '&view=anatomy&part=qitmir')
+    await expect(scenes).toHaveValue('tree')
+    await expect(button('qitmir')).toBeHidden()
+  })
+})
+
 for (const width of [320, 390]) {
   test('the small date-seed structures open their own witness by touch at ' + width + 'px', async () => {
     await inReader(async reader => {
       const { go, page, dialog, scenes, part, button, card } = reader
+      await page.goto(origin + '/?uuid=' + palm + '&view=anatomy&part=qitmir')
+      await expect(scenes).toHaveValue('qitmir')
+      await expect(part('membrane')).toHaveAttribute('aria-pressed', 'true')
+      await expect(card.locator('[data-part-title]')).toBeInViewport()
+      await expect(reader.canvas).toBeInViewport()
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+      await capture(page, dialog, 'qitmir-direct-' + width + '-expanded.png')
       await go(palm, true)
       for (const [scene, face, id, key] of [
         ['fruit', null, 'membrane', 'qitmir'],

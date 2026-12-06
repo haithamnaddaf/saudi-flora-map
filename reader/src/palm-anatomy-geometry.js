@@ -535,8 +535,8 @@ function dateFruit(stage) {
   const membraneOuter = (h, a) => scale(seedProfile(h, a), 1.046)
   sectionLayer(g.membrane, membraneInner, membraneOuter, (h, a) =>
     tint(rgb(0xe8d2ab), 0.974 + 0.04 * Math.sin(21 * a + 6.5 * h)), () => rgb(0xf0debf),
-    ...(stage >= 2 ? membraneCut : whole), 41, 23, 2)
-  drawKernel(g, g['date-seed'], stage >= 3)
+    ...(stage >= 3 ? membraneCut : whole), 41, 23, 2)
+  drawKernel(g, g['date-seed'], stage >= 4)
 
   // Calyx retained at the fruit's attachment end; its three papery lobes clasp
   // the shoulder rather than forming a leafy crown.
@@ -568,11 +568,11 @@ const scenes = {
   fruit: dateFruit, seed,
 }
 
-export function buildPalmScene(sceneId, fruitStage = 3, view) {
-  if (!Object.prototype.hasOwnProperty.call(scenes, sceneId)) throw new RangeError('Unknown date palm anatomy scene: ' + String(sceneId))
-  if (sceneId === 'fruit' && view === 'membrane') {
+export function buildPalmScene(sceneId, fruitStage = 4, view) {
+  if (sceneId === 'qitmir' || (sceneId === 'fruit' && view === 'membrane')) {
     const study = palmMembraneStudy()
     return [study['date-seed'].finish(), { ...study.membrane.finish(), opacity: .62 }]
   }
+  if (!Object.prototype.hasOwnProperty.call(scenes, sceneId)) throw new RangeError('Unknown date palm anatomy scene: ' + String(sceneId))
   return Object.values(scenes[sceneId](fruitStage, view)).map(part => part.finish())
 }

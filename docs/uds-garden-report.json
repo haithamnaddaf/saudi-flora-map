@@ -11,6 +11,9 @@
     "/tmp/trio-uds-rendered/palm-definition.html",
     "/tmp/trio-uds-rendered/palm-disassembled.html",
     "/tmp/trio-uds-rendered/palm-name.html",
+    "/tmp/trio-uds-rendered/palm-qitmir-direct-definition.html",
+    "/tmp/trio-uds-rendered/palm-qitmir-direct-name.html",
+    "/tmp/trio-uds-rendered/palm-qitmir-shortcut.html",
     "/tmp/trio-uds-rendered/palm-witness-pit.html",
     "/tmp/trio-uds-rendered/palm-witness-qitmir.html",
     "/tmp/trio-uds-rendered/palm-witness-rutab.html",
@@ -426,6 +429,32 @@
       "responsive": "On the 320 by 568 viewport the initial passage and full-verse link preceded the illustration, while desktop showed the passage to the right of the illustration.",
       "automation_limit": "The optional Playwright accessibility snapshot command closed the automated Firefox desktop tab in two isolated trials. The normal keyboard and reading flow completed in Firefox. Accessibility snapshots also completed in Chromium and WebKit."
     },
-    "manual_check_remaining": "Spoken output and touch interaction on physical devices with Arabic screen readers (VoiceOver and TalkBack)."
+    "manual_check_remaining": "Spoken output and touch interaction on physical devices with Arabic screen readers (VoiceOver and TalkBack).",
+    "palm_qitmir_discoverability": {
+      "viewports_px": [
+        [
+          320,
+          568
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          844,
+          390
+        ],
+        [
+          1366,
+          900
+        ]
+      ],
+      "checks": 16,
+      "axe_core": "4.14.1",
+      "axe_violations": 0,
+      "scope": "Palm shortcut, selected membrane from the shortcut, shared link with the name selected, and expanded definition.",
+      "interaction": "The Arabic name and its disclosure sit below the selected membrane. Keyboard activation, the shortcut from the palm, the newly exposed fruit layer, deep link reload and the Fatir 13 witness were verified. Visible controls measured at least 44 by 44 CSS pixels with no horizontal overflow at any of the four viewport sizes.",
+      "axe_incomplete_review": "label-content-name-mismatch on glyph controls. The collapsed and expanded arrow and the close button expose their Arabic accessible names."
+    }
   }
 }

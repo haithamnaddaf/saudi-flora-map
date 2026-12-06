@@ -8,6 +8,7 @@ const parts = {
     'pistillate-flowers': ['spadix', 'spathe'],
   },
   fruit: { skin: ['rutab'], pulp: ['rutab'], membrane: ['qitmir'], 'date-seed': ['nawa', 'qitmir', 'thread', 'pit'] },
+  qitmir: { membrane: ['qitmir'], 'date-seed': ['nawa', 'qitmir', 'thread', 'pit'] },
   seed: {
     'seed-coat': ['nawa'], groove: ['thread'], 'date-thread': ['thread'], 'dorsal-pit': ['pit'],
     'cotyledonary-petiole': ['nawa'], embryo: ['nawa'],

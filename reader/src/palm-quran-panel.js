@@ -22,7 +22,7 @@ const witnesses = {
   bunch: { kind: 'bunch', start: 'whole', caption: 'قِنْو واحد تتدلّى منه التمرات على شماريخه.' },
   stalk: { kind: 'stalk', start: 'old', phases: ['fresh', 'old'] },
   rutab: { kind: 'ripeness', start: 'rutab', phases: ['bisr', 'rutab', 'tamr'] },
-  qitmir: { build: () => buildPalmScene('fruit', 2, 'membrane'), caption: 'رُفع طرف الغشاء الرقيق ليظهر سطح النواة تحته.' },
+  qitmir: { build: () => buildPalmScene('qitmir'), caption: 'رُفع طرف الغشاء الرقيق ليظهر سطح النواة تحته.' },
   thread: { build: () => buildPalmScene('seed', 3, 'ventral'), caption: 'بطن النواة. يظهر جانب من الخيط الدقيق مرفوعًا من شقّه.' },
   pit: { build: () => buildPalmScene('seed', 3, 'dorsal'), caption: 'ظهر النواة. تتوسّط سطحها نقرة صغيرة.' },
   nawa: { build: () => buildPalmScene('seed', 3, 'germination'), caption: 'بدء الإنبات. يمتدّ عُنق الفلقة من النواة نحو التربة.' },

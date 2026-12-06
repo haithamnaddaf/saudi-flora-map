@@ -10,8 +10,7 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
   let catalog
   let searchSequence = 0
   let releasePicker = null
-  let anatomyRequest = ''
-  let gardenOverview = false
+  let anatomyRequest = null
 
   function closePicker() {
     if (releasePicker) {
@@ -30,9 +29,12 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
     const senses = params.getAll('senseId')
     const uuid = ids.length > 1 || senses.length > 1 || (!ids.length && senses.length) ? 'invalid-context' : ids[0] || ''
     const metric = params.get('metric') === 'trees' ? 'trees' : 'distribution'
-    gardenOverview = !editorPreview && !embed && !ids.length && !senses.length && params.get('view') === 'plants'
+    const gardenOverview = !editorPreview && !embed && !ids.length && !senses.length && params.get('view') === 'plants'
     const entry = gardenOverview ? anatomyPlants[0].uuid : uuid
-    anatomyRequest = !editorPreview && (gardenOverview || params.get('view') === 'anatomy') ? entry : ''
+    const parts = params.getAll('part')
+    anatomyRequest = !editorPreview && entry && (gardenOverview || params.get('view') === 'anatomy')
+      ? { uuid: entry, overview: gardenOverview, part: !gardenOverview && parts.length === 1 && parts[0] === 'qitmir' ? 'qitmir' : null }
+      : null
     map.setPlant(entry || (!embed && defaultUuid) || null, senses[0] || null, metric)
     el('examples').hidden = Boolean(entry) || embed
     if (anatomyRequest && map.plant?.uuid === entry && map.uuid === entry && map.getAttribute('sense-id') === (senses[0] || null) && map.hasAnatomy && !map.queued) openRequestedAnatomy()
@@ -40,9 +42,8 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
 
   function selectPlant(uuid, metric = 'distribution') {
     const url = new URL(location.href)
-    anatomyRequest = ''
-    gardenOverview = false
-    for (const key of ['entryId', 'senseId', 'uuid', 'metric', 'view']) url.searchParams.delete(key)
+    anatomyRequest = null
+    for (const key of ['entryId', 'senseId', 'uuid', 'metric', 'view', 'part']) url.searchParams.delete(key)
     url.searchParams.set('uuid', uuid)
     if (metric === 'trees') url.searchParams.set('metric', metric)
     history.replaceState(null, '', url)
@@ -144,11 +145,12 @@ export function startExplorer({loadCatalog, hasCoverage, defaultUuid = '', edito
     closeAttributionIfIdle()
   })
   function openRequestedAnatomy() {
-    anatomyRequest = ''
-    map.openPlantView(true, gardenOverview)
+    const { overview, part } = anatomyRequest
+    anatomyRequest = null
+    map.openPlantView(true, overview, part)
   }
   map.addEventListener('flora-map:state', event => {
-    if (anatomyRequest && event.detail.uuid === anatomyRequest && map.hasAnatomy) openRequestedAnatomy()
+    if (anatomyRequest && event.detail.uuid === anatomyRequest.uuid && map.hasAnatomy) openRequestedAnatomy()
     attribution.hidden = !event.detail.mapAvailable
     if (attribution.hidden) {
       attributionHovered = attributionPinned = false

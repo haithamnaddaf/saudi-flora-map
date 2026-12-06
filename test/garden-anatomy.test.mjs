@@ -14,11 +14,11 @@ const examples = [
   {
     name: 'date palm', uuid: '2e616c6d-d044-4ef3-981c-99b358724605',
     scenes: palmScenes, sources: palmSources, fruit: palmFruit, build: buildPalmScene,
-    stages: ['skin', 'pulp', 'date-seed', 'embryo'],
+    stages: ['skin', 'pulp', 'membrane', 'date-seed', 'embryo'],
     essential: { tree: ['leaves', 'trunk', 'offshoots', 'bunches', 'fruits'], root: ['adventitious'],
       stem: ['bundles', 'xylem', 'phloem'], leaf: ['rachis', 'pinnae', 'spines'],
       inflorescence: ['spathe', 'rachillae'], female: ['carpels', 'ovule'], male: ['anthers', 'pollen'],
-      fruit: ['membrane', 'date-seed', 'endosperm'], seed: ['groove', 'endosperm', 'embryo'] },
+      fruit: ['membrane', 'date-seed', 'endosperm'], qitmir: ['membrane', 'date-seed'], seed: ['groove', 'endosperm', 'embryo'] },
   },
   {
     name: 'Horwoodia', uuid: 'f4fed0ca-96e4-4b9c-9474-e6e94f619a1a',

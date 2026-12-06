@@ -85,6 +85,16 @@ const embryo = {
   description: 'النبات الصغير داخل البذرة. يستأنف نموّه عند الإنبات فيعطي الجذر والمجموع الخضري. في نواة التمر يقع قرب السطح، في الجانب المقابل للأخدود الطوليّ.',
   source: 'fruitFigure',
 }
+const qitmir = {
+  id: 'membrane', name: 'القطمير (الغشاء الرقيق حول النواة)', term: 'Endocarpium', en: 'Membranous endocarp', fr: 'Endocarpe membraneux',
+  description: 'غشاء رقيق مائل إلى البياض يقع بين لُبّ التمرة والنواة. قد تراه ملتصقًا بالنواة عند إخراجها من التمرة. وللبذرة غلاف آخر يكسوها تحت القطمير.',
+  source: 'saudiSeedLabels',
+}
+const dateSeed = {
+  id: 'date-seed', name: 'النَّواة (بذرة التمرة)', term: 'Semen', en: 'Date seed', fr: 'Graine de dattier',
+  description: 'البذرة هي البويضة التي نمت بعد الإخصاب. نواة التمرة بذرة واحدة مستطيلة، يظهر أحد وجهيها بأخدود طويل وتضمّ بداخلها الجنين وغذاءه.',
+  source: 'fruitFigure', detail: 'seed',
+}
 
 export const palmScenes = {
   tree: {
@@ -304,7 +314,7 @@ export const palmScenes = {
   },
   fruit: {
     name: 'التمرة من القشرة إلى الجنين',
-    note: 'افتح التمرة لتتتبّع جلدها الرقيق ولُبّها، ثم الغشاء الرقيق بين اللبّ والبذرة. النواة هي بذرة التمرة نفسها، وعند فتحها يظهر الجنين داخل النسيج الغذائي.',
+    note: 'افتح التمرة لتتتبّع جلدها ولُبّها، ثم اكشف القطمير الرقيق حول النواة. عند فتح النواة يظهر الجنين داخل النسيج الغذائي.',
     source: 'faoFruit',
     references: ['fruitFigure', 'ksuPalm'],
     parts: [
@@ -318,16 +328,8 @@ export const palmScenes = {
         description: 'النسيج اللحمي من جدار الثمرة. يختزن الماء والمواد الغذائية، وتتراكم فيه السكريات مع نضج التمرة. وهو معظم الجزء الذي نأكله.',
         source: 'faoFruit',
       },
-      {
-        id: 'membrane', name: 'الغشاء الداخلي للثمرة', term: 'Endocarpium', en: 'Membranous endocarp', fr: 'Endocarpe membraneux',
-        description: 'أعمق طبقات جدار الثمرة، وتجاور البذرة مباشرةً. في التمرة تراها غشاءً رقيقًا بين اللبّ وسطح النواة، وللبذرة غلاف آخر يخصّها.',
-        source: 'fruitFigure',
-      },
-      {
-        id: 'date-seed', name: 'النَّواة (بذرة التمرة)', term: 'Semen', en: 'Date seed', fr: 'Graine de dattier',
-        description: 'البذرة هي البويضة التي نمت بعد الإخصاب. نواة التمرة بذرة واحدة مستطيلة، يظهر أحد وجهيها بأخدود طويل وتضمّ بداخلها الجنين وغذاءه.',
-        source: 'fruitFigure', detail: 'seed',
-      },
+      { ...qitmir, detail: 'qitmir' },
+      dateSeed,
       endosperm,
       embryo,
       {
@@ -336,6 +338,13 @@ export const palmScenes = {
         source: 'faoFruit',
       },
     ],
+  },
+  qitmir: {
+    name: 'القطمير حول نواة التمرة',
+    note: 'رُفع طرف القطمير عن النواة في هذا التكبير لترى الغشاء الرقيق وسطح النواة البنيّ تحته.',
+    source: 'saudiSeedLabels',
+    references: ['fruitFigure'],
+    parts: [qitmir, dateSeed],
   },
   seed: {
     name: 'مقطع في نواة التمرة',
@@ -361,14 +370,15 @@ export const palmScenes = {
 
 export const palmFruit = {
   shortcut: 'افتح ثمرة التمر',
-  layers: ['skin', 'pulp', 'date-seed', 'embryo'],
-  actions: ['افتح قشرة التمرة', 'اكشف النواة داخل اللُّبّ', 'افتح النواة لترى الجنين'],
+  layers: ['skin', 'pulp', 'membrane', 'date-seed', 'embryo'],
+  actions: ['افتح قشرة التمرة', 'اكشف القطمير تحت اللُّبّ', 'ارفع القطمير عن النواة', 'افتح النواة لترى الجنين'],
   titles: [
     'التمرة كاملة. افتح القشرة لاستكشاف ما بداخلها.',
     'انكشفت القشرة وظهر لُبّ التمرة.',
+    'ظهر القطمير، وهو الغشاء الفاتح الذي يكسو النواة.',
     'ظهرت النواة، وهي بذرة التمرة الوحيدة.',
     'انفتحت البذرة وظهر الجنين الصغير والسويداء.',
   ],
-  references: ['faoFruit', 'fruitFigure', 'fruitFigure', 'fruitFigure'],
-  referenceLabels: ['مرجع تركيب التمرة', 'رسم مقطع التمرة', 'رسم النواة وأخدودها', 'رسم الجنين داخل البذرة'],
+  references: ['faoFruit', 'fruitFigure', 'saudiSeedLabels', 'fruitFigure', 'fruitFigure'],
+  referenceLabels: ['مرجع تركيب التمرة', 'رسم مقطع التمرة', 'صورة القطمير على النواة، ص ٥٧', 'رسم النواة وأخدودها', 'رسم الجنين داخل البذرة'],
 }
