@@ -837,6 +837,7 @@ async function openPartWitness(reader, id, touch = false) {
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   const panel = dialog.locator('[data-palm-quran]')
   await expect(panel).toBeVisible()
+  await expect(panel.locator('select[data-witness-select]')).toBeVisible()
   return panel
 }
 
@@ -978,9 +979,21 @@ async function expectScientificWitness(panel, key) {
 
 test('palm witnesses show the cited Quranic passage, its commentaries and a drawing without backtracking', async () => {
   await inReader(async reader => {
-    const { page, context, go, plants, scenes, button } = reader
+    const { page, context, go, dialog, plants, scenes, button } = reader
     await go(palm, true)
-    const panel = await openPartWitness(reader, 'trunk')
+    let allowDownload
+    const loading = new Promise(resolve => { allowDownload = resolve })
+    await context.route('**/palm-quran-panel-*.js', async route => {
+      await loading
+      await route.continue()
+    }, { times: 1 })
+    const opening = openPartWitness(reader, 'trunk')
+    try {
+      await expect(dialog.locator('[data-palm-quran]')).toHaveAttribute('aria-busy', 'true')
+    } finally {
+      allowDownload()
+    }
+    const panel = await opening
     const choose = panel.locator('select[data-witness-select]')
     const options = await choose.locator('option').evaluateAll(all => all.map(o => o.value))
     assert.deepEqual([...options].sort(), Object.keys(witnessVerses).sort())
