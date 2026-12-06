@@ -1,11 +1,12 @@
 // The same Y-up triangles drive the GPU, the software fallback and visible-surface picking.
 import { sidrMaterial, sidrShaders, halfVector, createSidrRaster } from './sidr-surfaces.js'
 import { sidrSprigs, onSidrLeaf } from './sidr-sprigs.js'
+import { verticalAnatomy } from './anatomy-disassembly.js'
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v))
 const rad = Math.PI / 180
 const zero = [0, 0, 0]
 
-function prepare(mesh) {
+function prepare(mesh, pitch) {
   const { positions: p, colors, indices } = mesh
   const normals = new Float32Array(p.length)
   const lo = [Infinity, Infinity, Infinity],
@@ -16,6 +17,8 @@ function prepare(mesh) {
     hi[axis] = Math.max(hi[axis], p[i])
   }
   const faces = []
+  let largestFace = 0, faceArea = -1
+  const cp = Math.cos(pitch * rad), sp = Math.sin(pitch * rad)
   for (let i = 0; i < indices.length; i += 3) {
     const a = indices[i] * 3,
       b = indices[i + 1] * 3,
@@ -29,6 +32,11 @@ function prepare(mesh) {
     const nx = ay * bz - az * by,
       ny = az * bx - ax * bz,
       nz = ax * by - ay * bx
+    const projectedArea = Math.abs(sp * ny + cp * nz)
+    if (projectedArea > faceArea) {
+      faceArea = projectedArea
+      largestFace = faces.length
+    }
     for (const v of [a, b, c]) {
       normals[v] += nx
       normals[v + 1] += ny
@@ -47,6 +55,7 @@ function prepare(mesh) {
     material: sidrMaterial(mesh.uv ? 'sprig' : mesh.id),
     normals,
     faces,
+    largestFace,
     projected: new Float32Array(p.length),
     lo,
     hi,
@@ -178,13 +187,12 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     ctx = null,
     parts = [],
     offsets = new Map()
-  let yaw = 0,
-    pitch = 8,
-    zoom = 1,
+  let zoom = 1,
     isolated = '',
     selected = '',
     hovered = '',
     homePitch = 8
+  let vertical = false, unfoldStart = null, fold = 0
   let width = 1,
     height = 1,
     dpr = 1,
@@ -193,7 +201,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     closed = false
   let fit = { center: zero, width: 2, height: 2 }, canopyFit = null
   function rootsVisible() {
-    return !canopyFit || selected === 'roots' || isolated === 'roots' || offsets.has('roots')
+    return vertical || !canopyFit || selected === 'roots' || isolated === 'roots' || offsets.has('roots')
   }
   const stage = canvas.parentElement
   function software() {
@@ -218,21 +226,22 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     const bounds = rootsVisible() ? fit : canopyFit
     const scale = focus
       ? (0.75 * Math.min(width, height)) / Math.max(0.006, focus.span)
-      : 0.82 * Math.min(width / bounds.width, height / bounds.height)
+      : (vertical ? .91 : .82) * Math.min(width / bounds.width, height / bounds.height)
     return {
       width,
       height,
-      rotation: [Math.cos(yaw * rad), Math.sin(yaw * rad), Math.cos(pitch * rad), Math.sin(pitch * rad)],
+      rotation: [1, 0, Math.cos(homePitch * rad), Math.sin(homePitch * rad)],
       scale: scale * zoom,
       center: focus ? focus.center : bounds.center,
     }
   }
   function shift(p, c) {
     const off = isolated ? zero : offsets.get(p.id) || zero
+    const start = (isolated ? null : p.foldedOffset) || zero
     return [
-      off[0] - c.center[0],
-      off[1] - c.center[1] + (reducedMotion ? 0 : p.hover * 0.014),
-      off[2] - c.center[2],
+      off[0] - c.center[0] + fold * start[0],
+      off[1] - c.center[1] + fold * start[1] + (reducedMotion ? 0 : p.hover * 0.014),
+      off[2] - c.center[2] + fold * start[2],
     ]
   }
   function project(vis, c) {
@@ -241,6 +250,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
       const [ox, oy, oz] = shift(p, c),
         src = p.positions,
         dest = p.projected
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
       for (let i = 0; i < src.length; i += 3) {
         const x = src[i] + ox,
           y = src[i + 1] + oy,
@@ -249,7 +259,10 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
         dest[i] = width * 0.5 + (cy * x + sy * z) * c.scale
         dest[i + 1] = height * 0.5 - (cp * y - sp * depth) * c.scale
         dest[i + 2] = sp * y + cp * depth
+        left = Math.min(left, dest[i]); right = Math.max(right, dest[i])
+        top = Math.min(top, dest[i + 1]); bottom = Math.max(bottom, dest[i + 1])
       }
+      p.screen = { left, right, top, bottom }
     }
     dirty = false
   }
@@ -262,12 +275,28 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     dirty = true
     if (!closed && !frame) frame = requestAnimationFrame(draw)
   }
-  function draw() {
+  function finishUnfold() {
+    if (!fold || closed) return false
+    fold = 0
+    unfoldStart = null
+    if (frame) cancelAnimationFrame(frame)
+    draw(performance.now())
+    return true
+  }
+  function draw(time) {
     frame = 0
     if (closed || !parts.length) return
     const vis = visible(),
       c = camera()
     let animate = false
+    if (fold > 0) {
+      if (unfoldStart === null) unfoldStart = time
+      const progress = clamp((time - unfoldStart) / 360, 0, 1)
+      fold = (1 - progress) ** 3
+      animate = progress < 1
+      if (!animate) unfoldStart = null
+    }
+    dirty = true
     for (const p of vis) {
       const goal = p.id === hovered ? 1 : 0
       if (reducedMotion || Math.abs(goal - p.hover) < 0.05) p.hover = goal
@@ -292,7 +321,9 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
   }
   canvas.addEventListener('webglcontextlost', lost)
   function resize() {
-    const box = stage.getBoundingClientRect()
+    // A border belongs to the surrounding viewport, not to the drawing
+    // coordinates returned by a pointer on the canvas.
+    const box = canvas.getBoundingClientRect()
     width = Math.max(1, box.width)
     height = Math.max(1, box.height)
     dpr = gpu ? Math.min(2, window.devicePixelRatio || 1) : Math.min(1.5, Math.max(1.25, window.devicePixelRatio || 1))
@@ -335,21 +366,25 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     }
   }
 
-  function setScene(meshes, sceneOffsets, initialPitch = 8, keepCamera = false) {
+  function setScene(meshes, sceneOffsets, initialPitch = 8, keepCamera = false, layout = null) {
     gpu?.free(parts)
-    parts = meshes.map(prepare)
+    vertical = !!layout?.vertical
+    const arranged = vertical ? verticalAnatomy(meshes, layout.build, initialPitch) : meshes
+    parts = arranged.map(mesh => prepare(mesh, initialPitch))
     offsets = sceneOffsets
     homePitch = initialPitch
-    if (!keepCamera) {
-      yaw = 0
-      pitch = homePitch
-      zoom = 1
-    }
+    if (!keepCamera) zoom = 1
+    fold = vertical && !reducedMotion && !keepCamera ? 1 : 0
+    unfoldStart = null
     selected = hovered = isolated = ''
     fit = boundsFor(parts, initialPitch)
-    canopyFit = parts.some(p => p.id === 'roots') && parts.some(p => p.id === 'trunk' || p.id === 'stem')
+    canopyFit = !vertical && parts.some(p => p.id === 'roots') && parts.some(p => p.id === 'trunk' || p.id === 'stem')
       ? boundsFor(parts.filter(p => p.id !== 'roots'), initialPitch) : null
-    gpu?.upload(parts)
+    if (gpu && parts.some(p => p.positions.length / 3 > 65535)) {
+      gpu.dispose()
+      software()
+      resize()
+    } else gpu?.upload(parts)
     invalidate()
   }
   function screenPoint(point, c = camera()) {
@@ -360,24 +395,49 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
   const fruitAnchor = {skin:[.88,.30], pulp:[.81,.42], stone:[.79,.25], seeds:[.9,.48], 'date-seed':[.63,.48], endosperm:[.52,.4], embryo:[.52,.52], membrane:[.75,.42], wing:[.79,.4], 'fruit-wall':[.57,.36], seed:[.5,.45]}
   function anchor(id) {
     const part = parts.find(p => p.id === id)
-    if (!part) return null
+    if (!part || (isolated && isolated !== id) || (id === 'roots' && !rootsVisible())) return null
     const c = camera(), off = shift(part, c)
     const center = screenPoint(part.center.map((v,i) => v + off[i]), c)
-    if (!fruitAnchor[id]) return center
-    // A stone surrounds the seeds: its bounding-box centre can belong to another part.
-    // Find an actual visible triangle of the requested layer, including after rotation.
+    // Central voids, thin branches and enclosed fruit layers can all put a
+    // bounding-box centre in empty air or on another organ.
     if (dirty) project(visible(), c)
+    if (!vertical && !fruitAnchor[id] && pick(...center) === id) return center
     const pts = part.projected
-    let left=Infinity, right=-Infinity, top=Infinity, bottom=-Infinity
-    for (let i=0; i<pts.length; i+=3) {
-      left=Math.min(left,pts[i]); right=Math.max(right,pts[i])
-      top=Math.min(top,pts[i+1]); bottom=Math.max(bottom,pts[i+1])
+    if (fruitAnchor[id]) {
+      const { left, right, top, bottom } = part.screen
+      const [u,v] = fruitAnchor[id]
+      const probes = [[u,v],[u,.55],[.72,.28],[.83,.65],[.25,.28],[.22,.68],[.5,.16],[.43,.5],[.88,.5],[.12,.52]]
+      for (const [px,py] of probes) {
+        const x = left + px * (right-left), y = top + py * (bottom-top)
+        if (pick(x,y) === id) return [x,y]
+      }
     }
-    const [u,v]=fruitAnchor[id]
-    const probes=[[u,v],[u,.55],[.72,.28],[.83,.65],[.25,.28],[.22,.68],[.5,.16],[.43,.5],[.88,.5],[.12,.52]]
-    for (const [px,py] of probes) {
-      const x=left+px*(right-left), y=top+py*(bottom-top)
-      if (pick(x,y)===id) return [x,y]
+    function facePoint(face) {
+      const { a, b, c } = face
+      return [(pts[a]+pts[b]+pts[c])/3, (pts[a+1]+pts[b+1]+pts[c+1])/3]
+    }
+    const widest = facePoint(part.faces[part.largestFace])
+    if (vertical) {
+      const { left, right, top, bottom } = part.screen
+      const candidates = [center, widest]
+      if (id === 'roots') {
+        // The root origin is usually a better touch target than the empty
+        // middle of the spread root tips.
+        for (const v of [.08, .16, .24])
+          for (const u of [.5, .43, .57]) candidates.push([left + u * (right-left), top + v * (bottom-top)])
+      }
+      for (const point of candidates) {
+        const x = Math.round(point[0]), y = Math.round(point[1])
+        if ([[0,0], [-1,-1], [1,1], [-1,1], [1,-1]].every(([dx,dy]) => pick(x+dx, y+dy) === id))
+          return [x,y]
+      }
+      if (pick(...center) === id) return center
+    }
+    if (pick(...widest) === id) return widest
+    const stride = Math.max(1, Math.ceil(part.faces.length / 32))
+    for (let i = 0; i < part.faces.length; i += stride) {
+      const point = facePoint(part.faces[i])
+      if (pick(...point) === id) return point
     }
     return null
   }
@@ -385,12 +445,30 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     const c = camera()
     return screenPoint([-c.center[0], -.80-c.center[1], -c.center[2]], c)
   }
-  function pick(x, y) {
+  function pick(x, y, radius = 0) {
     const vis = visible()
     if (dirty) project(vis, camera())
     let best = -Infinity,
       id = null
+    let nearest = null, distance = radius * radius, nearestDepth = -Infinity
+    // Touch events may round a CSS coordinate onto the neighbouring pixel.
+    // Measure to rendered triangle edges so thin stems can still be tapped
+    // without making the empty space across an entire bounding box active.
+    function nearEdge(pts, from, to, partId) {
+      const dx = pts[to] - pts[from], dy = pts[to+1] - pts[from+1]
+      const px = x - pts[from], py = y - pts[from+1]
+      const t = clamp((px*dx + py*dy) / (dx*dx + dy*dy || 1), 0, 1)
+      const d = (px - t*dx) ** 2 + (py - t*dy) ** 2
+      if (d > distance) return
+      const depth = pts[from+2] + t*(pts[to+2] - pts[from+2])
+      if (d === distance && depth < nearestDepth) return
+      distance = d
+      nearestDepth = depth
+      nearest = partId
+    }
     for (const p of vis) {
+      const box = p.screen
+      if (x < box.left-radius || x > box.right+radius || y < box.top-radius || y > box.bottom+radius) continue
       const pts = p.projected
       for (const f of p.faces) {
         const ax = pts[f.a],
@@ -400,10 +478,10 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
           cx = pts[f.c],
           cy = pts[f.c + 1]
         if (
-          x < Math.min(ax, bx, cx) ||
-          x > Math.max(ax, bx, cx) ||
-          y < Math.min(ay, by, cy) ||
-          y > Math.max(ay, by, cy)
+          x < Math.min(ax, bx, cx) - radius ||
+          x > Math.max(ax, bx, cx) + radius ||
+          y < Math.min(ay, by, cy) - radius ||
+          y > Math.max(ay, by, cy) + radius
         )
           continue
         const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
@@ -411,7 +489,14 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
         const a = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / den
         const b = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / den,
           c = 1 - a - b
-        if (a < 0 || b < 0 || c < 0) continue
+        if (a < 0 || b < 0 || c < 0) {
+          if (radius && !id && !p.uv) {
+            nearEdge(pts, f.a, f.b, p.id)
+            nearEdge(pts, f.b, f.c, p.id)
+            nearEdge(pts, f.c, f.a, p.id)
+          }
+          continue
+        }
         if (p.uv && !onSidrLeaf(p.uv, f.a / 3 * 2, f.b / 3 * 2, f.c / 3 * 2, a, b)) continue
         const z = a * pts[f.a + 2] + b * pts[f.b + 2] + c * pts[f.c + 2]
         if (z > best) {
@@ -420,7 +505,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
         }
       }
     }
-    return id
+    return id || nearest
   }
   function movePart(id, initial, dx, dy) {
     const c = camera(),
@@ -445,6 +530,7 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
   }
   return {
     setScene,
+    finishUnfold,
     anchor,
     groundPoint,
     pick,
@@ -473,11 +559,6 @@ export function createSidrRenderer(initialCanvas, reducedMotion) {
     release(id) {
       const a = offsets.get(id)
       if (a && Math.hypot(...a) < 0.105) offsets.delete(id)
-      invalidate()
-    },
-    rotate(dx, dy = 0) {
-      yaw = (yaw + dx) % 360
-      pitch = clamp(pitch + dy, -80, 80)
       invalidate()
     },
     zoomBy(factor) {

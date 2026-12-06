@@ -3,15 +3,25 @@
   "target": "/tmp/trio-uds-rendered",
   "rules_file": ".design-system/uds-rules.json",
   "scanned_files": [
-    "/tmp/trio-uds-rendered/khuzama.html",
-    "/tmp/trio-uds-rendered/palm.html",
-    "/tmp/trio-uds-rendered/sidr.html",
+    "/tmp/trio-uds-rendered/khuzama-assembled.html",
+    "/tmp/trio-uds-rendered/khuzama-definition.html",
+    "/tmp/trio-uds-rendered/khuzama-disassembled.html",
+    "/tmp/trio-uds-rendered/khuzama-name.html",
+    "/tmp/trio-uds-rendered/palm-assembled.html",
+    "/tmp/trio-uds-rendered/palm-definition.html",
+    "/tmp/trio-uds-rendered/palm-disassembled.html",
+    "/tmp/trio-uds-rendered/palm-name.html",
+    "/tmp/trio-uds-rendered/sidr-assembled.html",
+    "/tmp/trio-uds-rendered/sidr-definition.html",
+    "/tmp/trio-uds-rendered/sidr-disassembled.html",
+    "/tmp/trio-uds-rendered/sidr-name.html",
+    "/tmp/trio-uds-rendered/viewer-source.css",
     "/tmp/trio-uds-rendered/viewer.css"
   ],
   "summary": {
     "PASS": 25,
     "FAIL": 0,
-    "WARNING": 0,
+    "WARNING": 7,
     "MANUAL_REVIEW": 144
   },
   "passed_rule_ids": [
@@ -187,5 +197,163 @@
     "UDS-TYPO-010",
     "UDS-TYPO-011"
   ],
-  "findings": []
+  "findings": [
+    {
+      "severity": "WARNING",
+      "rule_id": "UDS-COLOR-012",
+      "element": "CSS color",
+      "file": "/tmp/trio-uds-rendered/viewer.css",
+      "line": 1,
+      "problem": "Hard-coded color #694a1799; use an audited design token when one exists.",
+      "required": "Preserve the exact official palette values rather than approximating brand colors.",
+      "source": "https://design.dga.gov.sa/guidelines/foundations/color-system"
+    },
+    {
+      "severity": "WARNING",
+      "rule_id": "UDS-COLOR-012",
+      "element": "CSS color",
+      "file": "/tmp/trio-uds-rendered/viewer.css",
+      "line": 1,
+      "problem": "Hard-coded color #fff5d38c; use an audited design token when one exists.",
+      "required": "Preserve the exact official palette values rather than approximating brand colors.",
+      "source": "https://design.dga.gov.sa/guidelines/foundations/color-system"
+    },
+    {
+      "severity": "WARNING",
+      "rule_id": "UDS-COLOR-012",
+      "element": "CSS color",
+      "file": "/tmp/trio-uds-rendered/viewer.css",
+      "line": 1,
+      "problem": "Hard-coded color #f7cf7f9e; use an audited design token when one exists.",
+      "required": "Preserve the exact official palette values rather than approximating brand colors.",
+      "source": "https://design.dga.gov.sa/guidelines/foundations/color-system"
+    },
+    {
+      "severity": "WARNING",
+      "rule_id": "UDS-COLOR-012",
+      "element": "CSS color",
+      "file": "/tmp/trio-uds-rendered/viewer.css",
+      "line": 1,
+      "problem": "Hard-coded color #ffe1a538; use an audited design token when one exists.",
+      "required": "Preserve the exact official palette values rather than approximating brand colors.",
+      "source": "https://design.dga.gov.sa/guidelines/foundations/color-system"
+    },
+    {
+      "severity": "WARNING",
+      "rule_id": "UDS-COLOR-012",
+      "element": "CSS color",
+      "file": "/tmp/trio-uds-rendered/viewer.css",
+      "line": 1,
+      "problem": "Hard-coded color #2e25167a; use an audited design token when one exists.",
+      "required": "Preserve the exact official palette values rather than approximating brand colors.",
+      "source": "https://design.dga.gov.sa/guidelines/foundations/color-system"
+    },
+    {
+      "severity": "WARNING",
+      "rule_id": "UDS-COLOR-012",
+      "element": "CSS color",
+      "file": "/tmp/trio-uds-rendered/viewer.css",
+      "line": 1,
+      "problem": "Hard-coded color #392c1930; use an audited design token when one exists.",
+      "required": "Preserve the exact official palette values rather than approximating brand colors.",
+      "source": "https://design.dga.gov.sa/guidelines/foundations/color-system"
+    },
+    {
+      "severity": "WARNING",
+      "rule_id": "UDS-COLOR-012",
+      "element": "CSS color",
+      "file": "/tmp/trio-uds-rendered/viewer.css",
+      "line": 1,
+      "problem": "Hard-coded color #0000; use an audited design token when one exists.",
+      "required": "Preserve the exact official palette values rather than approximating brand colors.",
+      "source": "https://design.dga.gov.sa/guidelines/foundations/color-system"
+    }
+  ],
+  "verification_notes": {
+    "scope": "The 12 HTML snapshots capture rendered anatomy dialogs for three species in their assembled, vertically separated, name-only and expanded-definition states. They use the real reader document language, direction and viewport metadata. Inactive and hidden elements are omitted from those static snapshots. Runtime checks used the full live reader, including its shadow DOM.",
+    "stylesheets": {
+      "viewer-source.css": {
+        "description": "The authored reader/src/sidr-viewer.css.",
+        "warnings": 0,
+        "failures": 0
+      },
+      "viewer.css": {
+        "description": "The compressed stylesheet extracted from the running reader. Its UDS-COLOR-012 notices are preserved in findings.",
+        "warnings": 7,
+        "failures": 0,
+        "review": [
+          {
+            "colors": [
+              "#694a1799",
+              "#fff5d38c",
+              "#f7cf7f9e",
+              "#ffe1a538"
+            ],
+            "classification": "Illustration effect",
+            "reason": "Translucent pigments that draw the organ-identification glow, separate from the text and control palette."
+          },
+          {
+            "colors": [
+              "#2e25167a",
+              "#392c1930"
+            ],
+            "classification": "Illustration effect",
+            "reason": "Translucent earth tones in the contact shadows of the botanical photographs."
+          },
+          {
+            "colors": [
+              "#0000"
+            ],
+            "classification": "Minifier representation",
+            "reason": "Fully transparent gradient stop. The authored value is transparent."
+          }
+        ]
+      }
+    },
+    "chromium_runtime": {
+      "browser": "Chromium 159.0.8154.6",
+      "axe_core": "4.14.1",
+      "viewports_px": [
+        [
+          320,
+          568
+        ],
+        [
+          390,
+          844
+        ],
+        [
+          768,
+          1024
+        ],
+        [
+          844,
+          390
+        ],
+        [
+          960,
+          720
+        ],
+        [
+          1366,
+          900
+        ]
+      ],
+      "states_per_viewport": [
+        "assembled scene",
+        "separated scene",
+        "part name only",
+        "expanded part definition"
+      ],
+      "checks": 24,
+      "axe_violations": 0,
+      "manual_axe_triage": {
+        "aria-prohibited-attr": "The existing map toolbar behind the viewer is a generic div with aria-label. This is a separate reader markup review.",
+        "color-contrast": "The decorative map attribution glyph is marked aria-hidden. The italic scientific name, when visible in full, has a 7.36:1 contrast ratio on the white header.",
+        "label-content-name-mismatch": "The close control and map icon buttons have Arabic accessible names; the checker cannot match a glyph to words."
+      },
+      "interaction": "All six viewport runs verified the organ and disclosure remaining in view together, 44 by 44 CSS pixel minimum visible controls, document RTL, keyboard access, 2px visible stage focus, disclosure and Escape, no reachable background controls during forward/back tabbing, restoration of focus on close, and absence of horizontal overflow."
+    },
+    "manual_check_remaining": "Spoken output and touch interaction on physical devices with Arabic screen readers (VoiceOver and TalkBack)."
+  }
 }

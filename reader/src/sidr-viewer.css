@@ -27,7 +27,8 @@
   box-sizing: border-box;
 }
 .sidr-dialog::backdrop {
-  background: rgb(12 17 27 / 0.58);
+  background: var(--uds-color-neutral-950, black);
+  opacity: 0.58;
 }
 .sidr-dialog [hidden] {
   display: none !important;
@@ -147,46 +148,47 @@
 }
 
 .sidr-scene-frame {
+  --sidr-card-gap: var(--uds-space-3xl);
+  --sidr-hint-space: calc(var(--sidr-card-gap) + 2 * var(--uds-text-md-line) + var(--uds-space-lg));
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
-/* A low card extends the shared grid row below the image. Its controls and
-   the image stay in reading order, and the plant stays under the pointer. */
+/* A low label can use the hint line beneath the picture without displacing
+   the toolbar. An explicitly opened definition can extend the row further. */
 .sidr-viewport,
-.sidr-info {
+.sidr-info,
+.sidr-scene-frame > .sidr-tip {
   grid-area: 1 / 1;
+}
+.sidr-scene-frame > .sidr-tip {
+  align-self: end;
+  align-content: center;
+  min-block-size: var(--sidr-hint-space);
+  padding: var(--uds-space-md) var(--uds-space-xs);
+}
+.sidr-info:not([hidden]) ~ .sidr-tip {
+  visibility: hidden;
 }
 .sidr-viewport {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  touch-action: none;
+  touch-action: pan-y pinch-zoom;
+  -webkit-tap-highlight-color: transparent;
   user-select: none;
   -webkit-user-select: none;
-  cursor: grab;
+  inline-size: 100%;
+  margin-block-end: var(--sidr-hint-space);
   block-size: clamp(21rem, 57vh, 39rem);
   block-size: clamp(21rem, 57dvh, 39rem);
   border: 1px solid var(--uds-color-neutral-200);
   border-radius: var(--uds-radius-2xl);
-  background: radial-gradient(
-    ellipse at 50% 44%,
-    var(--uds-color-white) 12%,
-    var(--uds-color-primary-25) 70%,
-    var(--uds-color-neutral-100)
-  );
+  background: var(--uds-color-white);
 }
 .sidr-viewport[data-over-part] {
   cursor: pointer;
-}
-.sidr-viewport[data-dragging] {
-  cursor: grabbing;
-}
-.sidr-viewport[data-mode='model'][data-scene='tree'] {
-  background-image: var(--sidr-ground);
-  background-size: cover;
-  background-position: center;
 }
 .sidr-landscape,
 .sidr-canvas {
@@ -199,16 +201,6 @@
 }
 .sidr-viewport[data-mode='landscape'] .sidr-canvas {
   opacity: 0;
-}
-[data-ground-shadow] {
-  position: absolute;
-  left: 50%;
-  top: 82%;
-  width: 31%;
-  height: 5%;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(ellipse, rgb(35 33 20 / 0.34), transparent 70%);
-  pointer-events: none;
 }
 [data-glow] {
   position: absolute;
@@ -226,15 +218,18 @@
     0 0 20px 9px rgb(255 225 165 / 0.22);
 }
 .sidr-info {
-  --sidr-card-width: min(18.75rem, calc(100% - var(--uds-space-xl)));
-  --sidr-card-gap: var(--uds-space-4xl);
+  --sidr-label-limit: 17rem;
+  --sidr-definition-limit: 19rem;
+  --sidr-card-width: min(var(--sidr-definition-limit), calc(100% - var(--uds-space-xl)));
+  --sidr-card-inset: calc(var(--uds-space-xs) + 1px);
+  --sidr-arrow-center: calc(var(--uds-touch-target) / 2 + var(--sidr-card-inset));
   z-index: 3;
   justify-self: left;
   cursor: default;
   inline-size: var(--sidr-card-width);
   margin-left: clamp(
     var(--uds-space-md),
-    calc(var(--sidr-point-x, 50%) - var(--sidr-card-width) / 2),
+    calc(var(--sidr-point-x, 50%) - var(--sidr-arrow-center)),
     calc(100% - var(--sidr-card-width) - var(--uds-space-md))
   );
   margin-top: calc(var(--sidr-point-y, 0px) + var(--sidr-card-gap));
@@ -247,28 +242,113 @@
   touch-action: pan-y;
   user-select: text;
   -webkit-user-select: text;
-  padding: var(--uds-space-lg) var(--uds-space-xl);
+  padding: var(--uds-space-xs);
   border: 1px solid var(--uds-color-neutral-300);
-  border-block-start: 3px solid var(--uds-color-primary-700);
   border-radius: var(--uds-radius-xl);
-  box-shadow: var(--uds-shadow-xl);
+  box-shadow: var(--uds-shadow-lg);
   background: var(--uds-color-white);
   text-align: start;
 }
+.sidr-info[data-expanded='false'] {
+  --sidr-card-width: min(13rem, calc(100% - var(--uds-space-xl)));
+}
+/* The arrow sits below the indicated organ. Clamp against the actual label
+   width so a short Arabic name leaves the neighbouring organs visible. */
+@supports (width: 1cqi) {
+  .sidr-scene-frame {
+    container-type: inline-size;
+  }
+  .sidr-info {
+    margin-left: 0;
+    transform: translateX(clamp(
+      var(--uds-space-md),
+      calc(var(--sidr-point-x, 50cqi) - var(--sidr-arrow-center)),
+      calc(100cqi - 100% - var(--uds-space-md))
+    ));
+  }
+  .sidr-info[data-expanded='false'] {
+    inline-size: max-content;
+    max-inline-size: min(var(--sidr-label-limit), calc(100% - var(--uds-space-xl)));
+  }
+  /* Near the right edge the definition grows to the left. Keep its small
+     header at the point where the person just pressed the disclosure. */
+  .sidr-info[data-expanded='true'] .sidr-card-head {
+    --sidr-panel-width: min(var(--sidr-definition-limit), calc(100cqi - var(--uds-space-xl)));
+    inline-size: max-content;
+    max-inline-size: min(100%, calc(var(--sidr-label-limit) - 2 * var(--sidr-card-inset)));
+    margin-right: auto;
+    transform: translateX(clamp(
+      0px,
+      calc(var(--sidr-point-x, 50cqi) - var(--sidr-arrow-center) + var(--sidr-panel-width) + var(--uds-space-md) - 100cqi),
+      calc(var(--sidr-panel-width) - 2 * var(--sidr-card-inset) - 100%)
+    ));
+  }
+}
 .sidr-card-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--uds-space-sm);
+  gap: var(--uds-space-xs);
 }
 .sidr-card-head h3 {
+  min-inline-size: 0;
+  padding-inline-start: var(--uds-space-lg);
+  overflow-wrap: anywhere;
   color: var(--uds-color-primary-950);
-  font-size: var(--uds-text-xl-size);
-  line-height: var(--uds-text-xl-line);
+  font-size: var(--uds-text-md-size);
+  line-height: var(--uds-text-md-line);
 }
-.sidr-card-head .sidr-icon {
-  border-color: transparent;
-  flex-shrink: 0;
+.sidr-card-head .sidr-part-reveal {
+  position: relative;
+  flex: 0 0 var(--uds-touch-target);
+  display: grid;
+  place-items: center;
+  inline-size: var(--uds-touch-target);
+  block-size: var(--uds-touch-target);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--uds-color-primary-800);
+}
+.sidr-part-reveal::before,
+.sidr-part-reveal::after {
+  content: '';
+  grid-area: 1 / 1;
+}
+.sidr-part-reveal::before {
+  inline-size: var(--uds-space-4xl);
+  block-size: var(--uds-space-4xl);
+  border: 1px solid var(--uds-color-primary-200);
+  border-radius: var(--uds-radius-full);
+  background: var(--uds-color-primary-50);
+}
+.sidr-part-reveal::after {
+  inline-size: var(--uds-space-md);
+  block-size: var(--uds-space-md);
+  border-right: var(--uds-space-xxs) solid currentColor;
+  border-bottom: var(--uds-space-xxs) solid currentColor;
+  transform: translateY(calc(-1 * var(--uds-space-xxs))) rotate(45deg);
+}
+.sidr-part-reveal[aria-expanded='true']::after {
+  transform: translateY(var(--uds-space-xxs)) rotate(225deg);
+}
+.sidr-card-head .sidr-part-reveal:is(:hover, :active) {
+  background: transparent;
+}
+.sidr-part-reveal:hover::before,
+.sidr-part-reveal:focus-visible::before {
+  border-color: var(--uds-color-primary-700);
+  background: var(--uds-color-primary-100);
+}
+.sidr-part-reveal:active::before {
+  background: var(--uds-color-primary-200);
+}
+.sidr-info [data-definition-body] {
+  margin-inline: var(--uds-space-md);
+  margin-block-end: var(--uds-space-md);
+  padding-block-start: var(--uds-space-md);
+  border-block-start: 1px solid var(--uds-color-neutral-200);
+  overflow-wrap: anywhere;
 }
 .sidr-info [data-part-text] {
   margin-block-start: var(--uds-space-sm);
@@ -294,9 +374,6 @@
 .sidr-part-actions button {
   padding-inline: var(--uds-space-md);
 }
-.sidr-info[data-mode='hover']:not(:hover):not(:focus-within) .sidr-part-actions > :not([data-act='detail']) {
-  display: none;
-}
 .sidr-languages {
   margin-block-start: var(--uds-space-md);
 }
@@ -313,19 +390,6 @@
 }
 .sidr-tools {
   gap: var(--uds-space-md);
-}
-.sidr-camera {
-  display: inline-flex;
-  max-inline-size: 100%;
-  flex-wrap: wrap;
-  gap: var(--uds-space-xxs);
-}
-.sidr-camera button {
-  inline-size: var(--uds-touch-target);
-  padding-inline: 0;
-  font:
-    var(--uds-text-xl-size) / 1 Arial,
-    sans-serif;
 }
 .sidr-tools [data-act='assemble'] {
   margin-inline-start: auto;
@@ -348,10 +412,6 @@
 .sidr-parts button {
   border-radius: var(--uds-radius-full);
   font-size: var(--uds-text-sm-size);
-}
-.sidr-parts button[data-detached]::after {
-  content: ' · مفصول';
-  font-weight: 600;
 }
 .sidr-note {
   color: var(--uds-color-neutral-700);
@@ -460,21 +520,13 @@
   .sidr-tools {
     gap: var(--uds-space-xs);
   }
-  .sidr-camera {
-    order: 2;
-    inline-size: 100%;
-  }
-  .sidr-info {
-    --sidr-card-width: min(16.3rem, calc(100% - var(--uds-space-xl)));
-    padding: var(--uds-space-md) var(--uds-space-lg);
-  }
   .sidr-fruit-actions a {
     margin-inline-start: 0;
   }
 }
 @media (pointer: coarse) {
-  .sidr-info {
-    --sidr-card-gap: var(--uds-space-5xl);
+  .sidr-scene-frame {
+    --sidr-card-gap: var(--uds-space-4xl);
   }
 }
 @media (orientation: landscape) and (max-height: 599px) {
@@ -501,23 +553,24 @@
   padding: var(--uds-space-xxs) var(--uds-space-md);
   border-radius: var(--uds-radius-sm);
   color: var(--uds-color-primary-950);
-  background: rgb(255 255 255 / 0.94);
+  background: var(--uds-color-white);
+  background: color-mix(in srgb, var(--uds-color-white) 94%, transparent);
   pointer-events: none;
   font-size: var(--uds-text-xs-size);
   line-height: var(--uds-text-xs-line);
 }
 @supports (aspect-ratio: 1) {
-  .sidr-viewport[data-mode='landscape'] {
+  .sidr-viewport {
     block-size: auto;
     aspect-ratio: 1.92;
   }
   @media (max-width: 599px) {
-    .sidr-viewport[data-mode='landscape'] {
+    .sidr-viewport {
       aspect-ratio: 1.14;
     }
   }
   @media (orientation: landscape) and (max-height: 599px) {
-    .sidr-viewport[data-mode='landscape'] {
+    .sidr-viewport {
       block-size: max(14rem, 64vh);
       aspect-ratio: auto;
     }
@@ -536,10 +589,19 @@
   height: 100%;
   object-fit: cover;
 }
-.sidr-landscape [data-terrain],
-.sidr-landscape [data-plant],
-.garden-contact {
-  transition: opacity 160ms ease-out;
+/* Only the valley is veiled. The photographs and the transparent anatomy
+   canvas are painted above this same terrain in both views. */
+.sidr-landscape [data-terrain]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--uds-color-white);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.sidr-viewport[data-mode='model'] .sidr-landscape [data-plant],
+.sidr-viewport[data-mode='model'] .garden-contact {
+  visibility: hidden;
 }
 .sidr-landscape [data-plant='sidr'], .sidr-landscape [data-shadow-for='sidr'] {
   --plant-x: 27%;
@@ -579,15 +641,6 @@
   transform: translate(-50%, 40%) scaleX(0.48);
   background: radial-gradient(ellipse, rgb(46 37 22 / 0.48), rgb(57 44 25 / 0.19) 46%, transparent 72%);
 }
-.sidr-viewport[data-over-part] .sidr-landscape [data-terrain],
-.sidr-viewport[data-over-part] .garden-contact,
-.sidr-viewport[data-over-part] .sidr-landscape [data-plant]:not([data-featured]) {
-  opacity: 0;
-}
-.sidr-viewport[data-mode='model'][data-over-part] {
-  background: var(--uds-color-white);
-}
-.sidr-viewport[data-over-part] [data-ground-shadow],
 .sidr-viewport[data-clean-view] .sidr-caption {
   visibility: hidden;
 }
@@ -644,10 +697,5 @@
     --plant-x: 53%;
     --plant-width: 37%;
     --plant-bottom: 8%;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sidr-landscape *, .garden-contact {
-    transition: none;
   }
 }
