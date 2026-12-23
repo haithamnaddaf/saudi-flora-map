@@ -19,6 +19,9 @@ const pilot = new Map([
   ['0eb38a71-2f5a-494d-890b-2a38b2d95014', ['lavender', 'Lavandula dentata']],
   ['a29bd48b-4cab-4ac9-851d-ef702fb3bdd9', ['prickly-pear', 'Opuntia ficus-indica']],
   ['f4fed0ca-96e4-4b9c-9474-e6e94f619a1a', ['khuzama', 'Horwoodia dicksoniae']],
+  ['1617ad40-2151-48db-b580-d7a0088b903a', ['neom', 'Muscari longipes subsp. longipes']],
+  ['21a57361-c893-4cc6-b292-78648ca6840d', ['wild-sidr', 'Ziziphus nummularia']],
+  ['20dc5b54-4233-4ca2-abf2-5303fe58fe31', ['red-mangrove', 'Rhizophora mucronata']],
 ])
 const indexUrl = 'https://reader.example/'
 const atlasFilename = /^public-atlas-[a-f0-9]{16}\.json$/
@@ -113,7 +116,7 @@ test('only the audited UUIDs have a view, and their public media exactly match t
   for (const [uuid, [slug, scientificName]] of pilot) {
     const row = atlas.plants.find(plant => plant.uuid === uuid)
     assert.equal(row.scientificName, scientificName)
-    assert.ok(Object.keys(row.coverage).length > 0, 'Pilot entry has no map: ' + uuid)
+    if (!['neom', 'red-mangrove'].includes(slug)) assert.ok(Object.keys(row.coverage).length > 0, 'Missing existing map: ' + uuid)
     assert.equal(plantViews.get(uuid).slug, slug)
     files.push('models/' + slug + '.glb')
   }
@@ -166,11 +169,17 @@ test('only the audited UUIDs have a view, and their public media exactly match t
 test('archived photographic assets retain their dictionary provenance and previous public URLs', async () => {
   const provenance = await json('docs/plant-viewer-provenance.json', projectRoot)
   assert.equal(provenance.revision, 'photo-1')
-  assert.deepEqual(provenance.plants.map(p => p.gallery.length), [4, 2, 4, 4, 3, 4, 4])
+  assert.deepEqual(provenance.plants.map(p => p.gallery.length), [4, 2, 4, 4, 3, 4, 4, 2, 4, 3])
   assert.deepEqual(provenance.plants.filter(p => p.featuredDelivery).map(p => p.slug), ['palm', 'acacia', 'mangrove', 'adenium', 'lavender'])
   for (const plant of provenance.plants) {
     assert.equal(plantViews.get(plant.uuid).slug, plant.slug)
     assert.equal(plant.featuredImage, plant.gallery[0].url)
+    for (const [index, image] of plant.gallery.entries()) {
+      assert.equal(image.order, index + 1)
+      assert.equal(new URL(image.url).origin, 'https://siwar.ksaa.gov.sa')
+      assert.ok(image.width > 0 && image.height > 0)
+      assert.match(image.sha256, /^[a-f0-9]{64}$/)
+    }
     if (plant.slug === 'mangrove') assert.match(plant.featuredImageNote, /مولّدة بالذكاء الاصطناعي/)
     if (!plant.featuredDelivery) continue
     for (const format of ['webp', 'jpg']) {
@@ -299,13 +308,19 @@ test('the embedded button follows the loaded UUID and sense, and a late import c
     assert.equal(images.length, 0)
     for (const uuid of pilot.keys()) {
       const plant = atlas.plants.find(row => row.uuid === uuid)
-      await select(uuid, plant.senseId, 'ready')
+      const mapped = Object.keys(plant.coverage).length > 0
+      await select(uuid, plant.senseId, mapped ? 'ready' : 'empty')
+      assert.equal(map.shadowRoot.querySelector('.map-stage').hidden, !mapped)
       assert.equal(trigger.hidden, false)
     }
     assert.equal(images.length, 0, 'Selecting any of the registered plants must not start fetching frames')
     assert.deepEqual(modelRequests, [], 'Map selection must not fetch 3D assets')
-    const empty = atlas.plants.find(row => !Object.keys(row.coverage).length)
+    await map.openPlantView()
+    assert.ok(dialog())
+    assert.match(modelRequests.pop(), /\/red-mangrove\.glb\?/)
+    const empty = atlas.plants.find(row => !plantViews.has(row.uuid) && !Object.keys(row.coverage).length)
     await select(empty.uuid, null, 'empty')
+    assert.equal(dialog(), null)
     assert.equal(trigger.hidden, true)
     await select(palmUuid, 'incorrect-sense', 'sense_mismatch')
     assert.equal(trigger.hidden, true)

@@ -315,6 +315,99 @@
           "sha256": "0564f5065f061e6963d17cceca8131863493f33aafdb4734c25cad82a6283605"
         }
       ]
+    },
+    {
+      "slug": "neom",
+      "uuid": "1617ad40-2151-48db-b580-d7a0088b903a",
+      "name": "نبتة نيوم",
+      "dictionaryEntry": "https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?id=1617ad40-2151-48db-b580-d7a0088b903a",
+      "featuredImage": "https://siwar.ksaa.gov.sa/s-images/f645fe40-4519-41f9-9ec2-1ca892d26f2d.jpeg",
+      "featuredImageNote": null,
+      "gallery": [
+        {
+          "order": 1,
+          "url": "https://siwar.ksaa.gov.sa/s-images/f645fe40-4519-41f9-9ec2-1ca892d26f2d.jpeg",
+          "width": 1600,
+          "height": 1064,
+          "sha256": "f86a3c7c45f542f4515f3514485617468346df848998b756798ee7fbbaa55bb6"
+        },
+        {
+          "order": 2,
+          "url": "https://siwar.ksaa.gov.sa/s-images/4a789ffe-5538-450d-a3e9-a9335d8e944e.jpeg",
+          "width": 1001,
+          "height": 1500,
+          "sha256": "4d5a94c295c59db90444bf78c1d75dd3b1d3018cb030752d2e3d8f4a333b612e"
+        }
+      ]
+    },
+    {
+      "slug": "wild-sidr",
+      "uuid": "21a57361-c893-4cc6-b292-78648ca6840d",
+      "name": "السدر البري",
+      "dictionaryEntry": "https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?id=21a57361-c893-4cc6-b292-78648ca6840d",
+      "featuredImage": "https://siwar.ksaa.gov.sa/s-images/c47debd8-7c9d-4a84-96b1-1f108233cc00.jpeg",
+      "featuredImageNote": null,
+      "gallery": [
+        {
+          "order": 1,
+          "url": "https://siwar.ksaa.gov.sa/s-images/c47debd8-7c9d-4a84-96b1-1f108233cc00.jpeg",
+          "width": 600,
+          "height": 401,
+          "sha256": "31a398f64f25fdccf7f06de08d6b612fb769281ee4d254436dc72dc4db6e6270"
+        },
+        {
+          "order": 2,
+          "url": "https://siwar.ksaa.gov.sa/s-images/0fe73847-b864-4759-82bf-1d9de77b2a88.jpeg",
+          "width": 600,
+          "height": 401,
+          "sha256": "00022ad79b64d9ee54907bc289a118e185feade19777a901320a9b1078b202e7"
+        },
+        {
+          "order": 3,
+          "url": "https://siwar.ksaa.gov.sa/s-images/9e748568-25ad-4784-a6f2-d9d0d98f6f51.jpeg",
+          "width": 600,
+          "height": 401,
+          "sha256": "782401caa717a985de8795a935041e6843770c9ee46f824d31c825feb5d4e7dd"
+        },
+        {
+          "order": 4,
+          "url": "https://siwar.ksaa.gov.sa/s-images/d9a5e864-7da5-49b7-ad95-79f595eb6aec.jpeg",
+          "width": 600,
+          "height": 401,
+          "sha256": "29ab81cb05967c9f85968bd9bc88047140f6f29d957be25585af18929642b08e"
+        }
+      ]
+    },
+    {
+      "slug": "red-mangrove",
+      "uuid": "20dc5b54-4233-4ca2-abf2-5303fe58fe31",
+      "name": "مانجروف أحمر",
+      "dictionaryEntry": "https://siwar.ksaa.gov.sa/dicts/nabat-test/entry/?id=20dc5b54-4233-4ca2-abf2-5303fe58fe31",
+      "featuredImage": "https://siwar.ksaa.gov.sa/s-images/ed449298-380c-4530-a374-b06ba0307252.png",
+      "featuredImageNote": null,
+      "gallery": [
+        {
+          "order": 1,
+          "url": "https://siwar.ksaa.gov.sa/s-images/ed449298-380c-4530-a374-b06ba0307252.png",
+          "width": 195,
+          "height": 260,
+          "sha256": "c6363f1de2f3f885052ce9a14172195a9b1595aee3fb4bb78575dfffe82fc57c"
+        },
+        {
+          "order": 2,
+          "url": "https://siwar.ksaa.gov.sa/s-images/7f0b08b4-005e-42e1-9d52-e5538ed6e764.png",
+          "width": 260,
+          "height": 195,
+          "sha256": "0c830d6c0337148f7f9fd678c1ae535f70aa37d9c01e52e452238ff6caeb5ea6"
+        },
+        {
+          "order": 3,
+          "url": "https://siwar.ksaa.gov.sa/s-images/05b46356-2b7a-464c-bcf6-8a28a0403140.png",
+          "width": 195,
+          "height": 260,
+          "sha256": "84e45dee593754daba0d7b6a6c4b59dbb21965bebe2affab5a117870310f91bf"
+        }
+      ]
     }
   ]
 }

@@ -19,7 +19,11 @@ const plants = [
   ['lavender', '0eb38a71-2f5a-494d-890b-2a38b2d95014'],
   ['prickly-pear', 'a29bd48b-4cab-4ac9-851d-ef702fb3bdd9'],
   ['khuzama', 'f4fed0ca-96e4-4b9c-9474-e6e94f619a1a'],
+  ['neom', '1617ad40-2151-48db-b580-d7a0088b903a'],
+  ['wild-sidr', '21a57361-c893-4cc6-b292-78648ca6840d'],
+  ['red-mangrove', '20dc5b54-4233-4ca2-abf2-5303fe58fe31'],
 ]
+const withoutCoverage = new Set(['1617ad40-2151-48db-b580-d7a0088b903a', '20dc5b54-4233-4ca2-abf2-5303fe58fe31'])
 const juniper = 'c1c50e15-45ff-42ba-8973-3d4a74aa0724'
 const profiles = [{ name: 'desktop', viewport: { width: 1280, height: 800 } }]
 const phone = engine === 'webkit' ? 'iPhone 13' : engine === 'chromium' ? 'Pixel 7' : null
@@ -46,7 +50,7 @@ after(async () => {
 const isViewerResource = path => path.startsWith('/plant-view/') || /\/assets\/plant-viewer-[\w-]+\.(?:js|css)$/.test(path)
 const modelPath = slug => '/plant-view/models/' + slug + '.glb'
 
-async function withMap(profile, uuid, run, { block, setup, clock = false } = {}) {
+async function withMap(profile, uuid, run, { block, setup, clock = false, direct = false } = {}) {
   const { name, defaultBrowserType, ...device } = profile
   const context = await browser.newContext({ ...device, locale: 'ar-SA', serviceWorkers: 'block' })
   const requests = [], external = [], errors = []
@@ -67,12 +71,13 @@ async function withMap(profile, uuid, run, { block, setup, clock = false } = {})
     if (clock) await page.clock.install()
     page.on('pageerror', error => errors.push(error.message))
     page.setDefaultTimeout(12_000)
-    await page.goto(origin + '/?uuid=' + uuid)
+    await page.goto(origin + '/?uuid=' + uuid + (direct ? '&view=3d' : ''))
     const widget = page.locator('saudi-flora-map')
-    await expect(widget).toHaveAttribute('data-map-available', 'true')
+    if (withoutCoverage.has(uuid)) await expect(widget.locator('.empty-state')).toContainText('لا تتوفر بيانات انتشار')
+    await expect(widget).toHaveAttribute('data-map-available', String(!withoutCoverage.has(uuid)))
     await page.evaluate(() => document.fonts.ready.then(() => true))
     await painted(page)
-    assert.deepEqual(requests.filter(r => isViewerResource(r.path)).map(r => r.path), [], 'Eager viewer resources')
+    if (!direct) assert.deepEqual(requests.filter(r => isViewerResource(r.path)).map(r => r.path), [], 'Eager viewer resources')
     const activate = button => device.hasTouch ? button.tap() : button.click()
     await run({ page, widget, activate, requests })
     assert.deepEqual(requests.filter(r => r.path.includes('/spins/') || /\.(?:webp|jpg|jpeg)$/.test(r.path)).map(r => r.path), [],
@@ -159,11 +164,15 @@ for (const profile of profiles) {
           return { text: node.textContent, size: getComputedStyle(node).fontSize,
             horizontal: Math.abs(matrix.b) < 1e-5 && Math.abs(matrix.c) < 1e-5 }
         }))
-        assert.equal(labels.length, 13)
-        assert.equal(new Set(labels.map(label => label.size)).size, 1)
-        assert.ok(labels.every(label => label.horizontal && /^(منطقة |المنطقة الشرقية$)/.test(label.text)))
-        assert.ok(labels.some(label => label.text === 'منطقة الحدود الشمالية'))
-        const selected = ['palm', 'adenium', 'prickly-pear', 'khuzama'].includes(slug)
+        if (withoutCoverage.has(uuid)) {
+          assert.equal(labels.length, 0)
+        } else {
+          assert.equal(labels.length, 13)
+          assert.equal(new Set(labels.map(label => label.size)).size, 1)
+          assert.ok(labels.every(label => label.horizontal && /^(منطقة |المنطقة الشرقية$)/.test(label.text)))
+          assert.ok(labels.some(label => label.text === 'منطقة الحدود الشمالية'))
+        }
+        const selected = ['palm', 'adenium', 'prickly-pear', 'khuzama', 'neom', 'wild-sidr', 'red-mangrove'].includes(slug)
         const stem = join(evidence, profile.name + '-' + slug)
         if (slug === 'palm') await widget.screenshot({ path:stem + '-map.png', scale:'css' })
         const { trigger, dialog, frame, stage, action } = await controlsFor(widget, activate)
@@ -252,6 +261,19 @@ for (const profile of profiles) {
     })
   })
 }
+
+test('direct links open the selected 3D model and return to its plant entry', async () => {
+  for (const [slug, uuid] of plants.slice(-3)) {
+    await withMap(profiles[0], uuid, async ({ page, widget, requests }) => {
+      const dialog = widget.locator('dialog.plant-view-dialog[open]')
+      await expect(dialog.locator('canvas[role="img"]')).toBeVisible()
+      assert.deepEqual(requests.filter(r => r.path.endsWith('.glb')).map(r => r.path), [modelPath(slug)])
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(widget.locator('.plant-view-trigger')).toBeFocused()
+    }, { direct: true })
+  }
+})
 
 test('Juniper has a map without a viewer trigger or any viewer download', async () => {
   await withMap(profiles[0], juniper, async ({ widget }) => {

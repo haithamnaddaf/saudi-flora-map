@@ -11,7 +11,6 @@ import {
 
 // Resolve against the installed widget module even when the dictionary has another origin.
 const plantViewDirectory = '../plant-view/'
-const thornySidrId = '93d8965c-96bf-4874-887d-09f126d12a8c'
 
 // One listener per owning document, even when a dictionary embeds several maps.
 const pointers = new WeakMap()
@@ -84,6 +83,7 @@ export class SaudiFloraMap extends HTMLElement {
   set uuid(value) { value ? this.setAttribute('uuid', value) : this.removeAttribute('uuid') }
   get mapAvailable() { return this.state === 'ready' }
   get hasAnatomy() { return !!anatomyFor(this.plant?.uuid) && (this.state === 'empty' || this.mapAvailable) }
+  get hasModel() { return plantViews.has(this.plant?.uuid) && (this.state === 'empty' || this.mapAvailable) }
 
   setPlant(uuid, senseId = null, metric = 'distribution') {
     const changed = this.uuid !== (uuid || '') || this.getAttribute('sense-id') !== (senseId || null)
@@ -138,9 +138,9 @@ export class SaudiFloraMap extends HTMLElement {
     this.$('#flora-heading').textContent = this.plant?.name || 'خريطة النبات'
     this.$('.scientific').textContent = ready ? this.plant.scientificName : ''
     this.$('.metric-choice').hidden = !ready || !this.census
-    const hasView = this.hasAnatomy || (ready && plantViews.has(this.plant.uuid))
+    const hasView = this.hasAnatomy || this.hasModel
     this.$('.map-heading-actions').hidden = !hasView && !(ready && this.census)
-    const onlyAnatomy = this.hasAnatomy && !plantViews.has(this.plant.uuid)
+    const onlyAnatomy = this.hasAnatomy && !this.hasModel
     this.$('.plant-view-trigger span').textContent = onlyAnatomy ? 'استكشف أجزاء السدر الشوكي' : 'استعراض ثلاثي الأبعاد للنبتة'
     const anatomyButton = this.$('.anatomy-view-trigger')
     anatomyButton.hidden = !this.hasAnatomy || onlyAnatomy
@@ -169,7 +169,7 @@ export class SaudiFloraMap extends HTMLElement {
     const view = plantViews.get(this.plant?.uuid)
     const anatomy = this.hasAnatomy && (requestAnatomy || !view)
     const trigger = this.$(anatomy && view ? '.anatomy-view-trigger' : '.plant-view-trigger')
-    if (!this.isConnected || (!anatomy && (!this.mapAvailable || !view)) || trigger.hidden || this.viewer || this.viewOpening) return
+    if (!this.isConnected || (!anatomy && !this.hasModel) || trigger.hidden || this.viewer || this.viewOpening) return
     this.viewOpening = true
     const request = this.sequence
     const status = this.$('.plant-view-status')
@@ -234,7 +234,7 @@ export class SaudiFloraMap extends HTMLElement {
       } else {
         this.plant = plant
         if (Object.keys(plant.coverage).length) this.showPlant(atlas)
-        else this.setState('empty', plant.uuid === thornySidrId ? 'لا تتوفر بيانات انتشار لهذا المدخل.' : 'غير متوفر')
+        else this.setState('empty', plantViews.has(plant.uuid) || anatomyFor(plant.uuid) ? 'لا تتوفر بيانات انتشار لهذا المدخل.' : 'غير متوفر')
       }
     } catch {
       if (request !== this.sequence || !this.isConnected) return

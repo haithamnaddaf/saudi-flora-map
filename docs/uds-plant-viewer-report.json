@@ -1,19 +1,29 @@
 {
   "tool": "Saudi Unified Platform Compliance Checker",
-  "target": "reader",
+  "target": ".",
   "rules_file": ".design-system/uds-rules.json",
   "scanned_files": [
+    ".design-system/uds-tokens.css",
+    "index.html",
+    "manage.html",
     "reader/index.html",
     "reader/src/legacy-modal.css",
     "reader/src/map.css",
+    "reader/src/palm-quran-panel.css",
     "reader/src/plant-viewer.css",
+    "reader/src/sidr-viewer.css",
     "reader/src/style.css",
-    "reader/src/widget.css"
+    "reader/src/widget.css",
+    "src/manage.css",
+    "src/map.css",
+    "src/style.css",
+    "src/widget.css",
+    "test/fixtures/named-place-layout.html"
   ],
   "summary": {
     "PASS": 25,
     "FAIL": 0,
-    "WARNING": 0,
+    "WARNING": 2,
     "MANUAL_REVIEW": 144
   },
   "passed_rule_ids": [
@@ -189,5 +199,26 @@
     "UDS-TYPO-010",
     "UDS-TYPO-011"
   ],
-  "findings": []
+  "findings": [
+    {
+      "severity": "WARNING",
+      "rule_id": "UDS-A11Y-003",
+      "element": "stylesheet",
+      "file": ".design-system/uds-tokens.css",
+      "line": 1,
+      "problem": "No explicit focus/focus-visible style was found; verify a visible focus indicator is supplied globally.",
+      "required": "Provide a clearly visible focus indicator on every keyboard-focusable control.",
+      "source": "https://design.dga.gov.sa/thoughts/AccessibilityEase"
+    },
+    {
+      "severity": "WARNING",
+      "rule_id": "UDS-A11Y-003",
+      "element": "stylesheet",
+      "file": "reader/src/palm-quran-panel.css",
+      "line": 1,
+      "problem": "No explicit focus/focus-visible style was found; verify a visible focus indicator is supplied globally.",
+      "required": "Provide a clearly visible focus indicator on every keyboard-focusable control.",
+      "source": "https://design.dga.gov.sa/thoughts/AccessibilityEase"
+    }
+  ]
 }
